@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { Combate, IA, GOLPES, PATADA, VIDA, alCuello } from './combate.js';
-import { creaArena, XL } from './arena.js'; import { creaCripta } from './cripta.js';
+import { creaArena, XL } from './arena.js'; import { creaCripta } from './cripta.js'; import { creaTrono } from './trono.js';
 import { creaEfectos, creaEstela } from './efectos.js';
 import { Actor, FICHAS } from './actor.js';
 import { creaPost } from './post.js';
@@ -143,20 +143,20 @@ function bucle(ahora) {
 }
 (async () => {
   if (window.PAQUETE) window.RECURSOS = await baja(window.PAQUETE, p => avance(p * .62, 'Bajando al foso'));
-  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); X = creaEfectos(scene, sangre, arena); X.paso(1, 0); lugares = [arena, await creaCripta(scene, carga, { ...arena, llama: X.llama })]; lleva(0); encuadre(); U.uExp.value = 1.7;
+  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); X = creaEfectos(scene, sangre, arena); X.paso(1, 0); { const f = { ...arena, llama: X.llama }; lugares = [arena, ...await Promise.all([creaCripta(scene, carga, f), creaTrono(scene, carga, f)])]; } lleva(0); encuadre(); U.uExp.value = 1.7;
   // los materiales se compilan en paralelo y con la barra viva; el destino fija el espacio de color, igual que en el juego
   const compila = async d => { r.setRenderTarget(d); const p = r.compileAsync(scene, cam); r.setRenderTarget(null); await p; };
   avance(.86, 'Encendiendo las hogueras'); await respira();
   // la luz del propio foso se refleja en pieles y metales
   const cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }); await compila(cub); const cc = new T.CubeCamera(.1, 40, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); const pm = new T.PMREMGenerator(r); lugares.forEach((l, i) => { lleva(i); l.paso(1, 0); l.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; });
-  [scene, lugares[1].g].forEach((raiz, i) => raiz.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = reflejos[i]; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } }));
+  [scene, ...lugares.slice(1).map(l => l.g)].forEach((raiz, i) => raiz.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = reflejos[i]; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } }));
   avance(.9, 'Repartiendo el acero'); await respira();
   rivales = RIVALES.map((n, i) => new Actor(FICHAS[n], gs[i], scene)); act = [new Actor(FICHAS.barbaro, g0, scene), rivales[piso]]; const todos = [act[0], ...rivales]; for (const a of todos) for (const m of a.mats) { m.envMap = reflejos[0]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; } estelas = todos.map(a => creaEstela(scene, a.f.estela)); est = [estelas[0], estelas[piso + 1]];
   A.fuegos.forEach(l => l.castShadow = true); brillo = new T.PointLight(0xff2a10, 0, 3, 1.6); foco = new T.PointLight(0xffb27a, 0, 6, 1.7); scene.add(brillo, foco); destello = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;vec4 p=modelViewMatrix*vec4(0,0,0,1);p.xy+=position.xy*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));float s=pow(a,3.)*2.+max(0.,1.-abs(v.x)*22.)*a+max(0.,1.-abs(v.y)*22.)*a;gl_FragColor=vec4(vec3(7.,.9,.25)*s,1.);}' })); destello.renderOrder = 9; destello.visible = false; scene.add(destello);
   scene.add(cam, orilla); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
   // la carne se compila aquí: si no, el primer remate se congelaba más de un segundo
   avance(.94, 'Afilando las espadas'); await respira();
-  await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of todos) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(cub); avance(.99); await respira(); cuadro(0); act[0].entero(); lleva(1); cuadro(0); sube(piso); X.limpia();
+  await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of todos) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(cub); avance(.99); await respira(); cuadro(0); act[0].entero(); for (const i of lugares.keys()) { lleva(i); cuadro(0); } sube(piso); X.limpia();
   await listo(); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true });
   window.__b = { get piso() { return piso; }, get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();

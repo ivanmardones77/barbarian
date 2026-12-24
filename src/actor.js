@@ -15,7 +15,7 @@ export const FICHAS = {
 // mismo esqueleto y golpes que el orco
 FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', lugar: 1, reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
 // lleva maza: remata aplastando, no corta
-FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', lugar: 0, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
+FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', lugar: 2, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {

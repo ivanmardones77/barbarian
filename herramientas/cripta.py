@@ -1,6 +1,6 @@
 # Construye la cripta inundada y le hornea la luz. blender -b --offline-mode --python herramientas/cripta.py -- [muestras]
 # Reutiliza las piezas de arena.py (sillares, columnas, horneado) leyendo sus trozos: así el foso, que ya funciona, no se toca.
-# shortcut: depende de las marcas de texto de arena.py; si nace un tercer escenario, pasar lo común a un módulo.
+# shortcut: depende de las marcas de texto de arena.py, y trono.py de las de los dos; si se vuelven a editar a fondo, pasar lo común a un módulo.
 import os
 _f=os.path.dirname(os.path.abspath(__file__))+'/arena.py'; _s=open(_f,encoding='utf8').read(); _t=lambda a,b:_s[_s.index(a):_s.index(b)]
 exec(compile(_t('import bpy','H=2.1; ZF')+_t('def columna(','XC=(2.35')+_t('def roca(','for s in(-1,1):\n    for i in range(26)'),_f,'exec'))
@@ -44,7 +44,6 @@ for x in(-6.3,-3.15,-.35,3.1,6.2):
 # pilar de la antorcha, ancho y adelantado
 for i in range(8): caja(piedra,1.4+R.uniform(-.02,.02),.26+i*.5,ZF+.38,(1.25 if i in(0,7) else 1.02)+R.uniform(-.03,.03),.488,.8,bis=.03)
 caja(piedra,1.4,4.24,ZF+.4,1.4,.24,1.0)
-cil(hierro.bm,V(1.4,1.62,ZF+.98),V(1.4,2.2,ZF+1.0),.035,12,.05); cil(hierro.bm,V(1.4,2.16,ZF+1.0),V(1.4,2.3,ZF+1.0),.06,14,.13); [cil(hierro.bm,V(1.4,y,ZF+.74),V(1.4,y,ZF+1.0),.022,8) for y in(1.75,2.08)]; caja(hierro,1.4,1.92,ZF+.8,.16,.55,.03,bis=.008)
 x=-8
 while x<8:
     w=R.uniform(.6,1.2)
@@ -84,7 +83,7 @@ def pieza(n,color,x,z,giro,esc,y=0,cae=0):
 pieza('campana',(.12,.14,.1),2.95,-2.95,140,1.5,y=-.03,cae=-5)
 for s in(-1,1): pieza('gargola',(.13,.14,.12),s*4.95,-3.8,s*-24,1.3,y=.84)
 pieza('columna',(.12,.12,.08),-3.1,-3.95,8,2.35); pieza('columna',(.12,.12,.08),3.3,-4.15,-82,2.35)
-pieza('sarcofago',(.12,.12,.1),-.75,-3.9,-86,2.1)
+pieza('sarcofago',(.12,.12,.1),-.75,-3.9,-86,2.1); pieza('antorcha',(.06,.055,.05),1.4,ZF+.98,0,1.0,y=1.4)
 for o in O.values():
     if 'tono' not in o.data.attributes: o.data.attributes.new('tono','FLOAT','POINT').data.foreach_set('value',np.ones(len(o.data.vertices),'f4'))
     bpy.context.view_layer.objects.active=o
@@ -106,7 +105,7 @@ A=hornea({'INDIRECT'}); directas[0].hide_render=True
 for l in quietas+[antorcha]: l.hide_render=False
 B=hornea({'DIRECT','INDIRECT'}); print('HORNEADO',round(time.time()-t),'s')
 for n in A:
-    o=O[n]; c=A[n]+B[n]; c=np.minimum(c,1.1) if n in('columna','sarcofago') else c; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1
+    o=O[n]; c=A[n]+B[n]; c=np.minimum(c,1.1) if n in('columna','sarcofago','antorcha') else c; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1
     print(n,'media',c.mean(0).round(3),'p99',np.percentile(c,99).round(2)); o.data.color_attributes['horno'].data.foreach_set('color',np.c_[np.clip(c*tn[:,None]/4.0,0,1),np.ones(len(c))].astype('f4').ravel())
 for m in mats.values():
     for q in [q for q in m.node_tree.nodes if q.type=='TEX_IMAGE']: m.node_tree.nodes.remove(q)

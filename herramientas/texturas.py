@@ -32,6 +32,7 @@ def lamina(f,caja,nom,gan,sat,k,met,rug,lado=1024):
     r=np.clip(rug-fino*1.6,.25,1); guarda(np.dstack([np.ones_like(r),r,np.full_like(r,met)]),nom+'_orm.webp')
 lamina('BIBLIA_PROPS_ARMAS_TANDA06/biblia-props-armas/tanda03/P11_trono.webp',(470,40,1580,1120),'trono',1.9,.6,6,0,.8)
 lamina('ARENA_01_PIEZAS_DURAS/01_brasero_suelto.webp',(660,190,1660,930),'brasero',2.1,.9,7,.75,.5)
+lamina('ARENA_04_TRONO_TANDA01/arena-04/props/P03_brasero_colgante_4vistas.webp',(939,453,1461,784),'colgante',1.7,.9,6,.8,.5,768)   # la vista sin emblema: en la otra sale una estrella de ocho puntas de una marca ajena
 # sprites pintados: quitar el halo magenta y sangrar color bajo el alfa
 for s,f,an in (('estandarte','ARENA_01_PIEZAS_BLANDAS/02_estandarte_alpha.png',768),('huesos','ARENA_01_PIEZAS_BLANDAS/03_huesos_alpha.png',1024),('frente','ARENA_01_CAPAS/capa0_primer_plano_alpha.png',1536)):
     I=Image.open(D+f).convert('RGBA'); I=I.crop(I.getchannel('A').point(lambda v:255*(v>40)).getbbox()) if s!='frente' else I.crop((0,int(I.height*.7),I.width,I.height)); I=I.resize((an,round(an*I.height/I.width)),Image.LANCZOS); print(s,I.size)

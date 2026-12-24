@@ -8,7 +8,7 @@ export const H = 2.1, ZF = -4.2, XL = 5.5, BRASEROS = [[-2.35, -2.55], [2.35, -2
 export function cadena(g, hierro, x, y, z, l, k) {
   const o3 = new T.Object3D(), q = new T.Group(), n = l / .118 | 0, im = new T.InstancedMesh(new T.TorusGeometry(.05, .013, 6, 12).scale(1, 1.55, 1), hierro, n); for (let i = 0; i < n; i++) { o3.position.set(0, -i * .118, 0); o3.rotation.set(0, i % 2 * Math.PI / 2, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); } im.frustumCulled = false;
   const f = new T.Mesh(new T.TorusGeometry(.13, .02, 8, 18, Math.PI * 1.35), hierro); f.position.y = -n * .118 - .1; f.rotation.z = Math.PI * .85; q.add(im, f); q.position.set(x, y, z); g.add(q); let a = .05 * (k % 2 ? 1 : -1), v = 0, b = 0, w = 0;
-  return { paso(t, dt, agita) { v += (-9.8 / l * a - v * .25 + Math.sin(t * .6 + l * 5) * .05 + (Math.random() - .5) * agita * 26) * dt; a += v * dt; w += (-9.8 / l * b - w * .3 + (Math.random() - .5) * agita * 20) * dt; b += w * dt; q.rotation.set(b, 0, a); } };
+  return { q, paso(t, dt, agita) { v += (-9.8 / l * a - v * .25 + Math.sin(t * .6 + l * 5) * .05 + (Math.random() - .5) * agita * 26) * dt; a += v * dt; w += (-9.8 / l * b - w * .3 + (Math.random() - .5) * agita * 20) * dt; b += w * dt; q.rotation.set(b, 0, a); } };
 }
 // rastrillos de las puertas por las que entran los luchadores
 export function rastrillos(g, hierro) {
