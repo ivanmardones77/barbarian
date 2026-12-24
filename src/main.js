@@ -6,15 +6,17 @@ import { creaEfectos, creaEstela } from './efectos.js';
 import { Actor, FICHAS } from './actor.js';
 import { creaPost } from './post.js';
 import { audio } from './audio.js';
+import { avance, listo, falla, respira, baja } from './carga.js';
 
 const $ = i => document.getElementById(i), cl = document.body.classList, lerp = T.MathUtils.lerp, NUM = ['I', 'II', 'III'];
-addEventListener('error', e => $('err').textContent = 'Error: ' + e.message); addEventListener('unhandledrejection', e => $('err').textContent = 'Error: ' + (e.reason?.message || e.reason));
+const error = m => { $('err').textContent = 'Error: ' + m; if (cl.contains('cargando')) falla(); };
+addEventListener('error', e => error(e.message)); addEventListener('unhandledrejection', e => error(e.reason?.message || e.reason));
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false }); document.body.prepend(r.domElement);
 r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.info.autoReset = true;
 const scene = new T.Scene(); scene.background = new T.Color(0x020203); scene.fog = new T.FogExp2(0x0b0a0d, .03);
 const cam = new T.PerspectiveCamera(32, 1, .1, 60), post = creaPost(r), U = post.u;
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
-const gl = new GLTFLoader(), tl = new T.TextureLoader(), carga = { glb: n => gl.loadAsync(ruta(n)), tex: async (n, color) => { const t = await tl.loadAsync(ruta(n)); t.flipY = /estandarte|huesos|frente/.test(n); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
+const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza(gl.loadAsync(ruta(n))), tex: async (n, color) => { const t = await pieza(tl.loadAsync(ruta(n))); t.flipY = /estandarte|huesos|frente/.test(n); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
 
 let base = 5.9, px = 1;
 function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en vertical
@@ -131,15 +133,21 @@ function bucle(ahora) {
   if (real < .5 && !document.hidden) { cuenta.n++; cuenta.s += real; if (cuenta.s > 2) { const f = cuenta.n / cuenta.s; datos.fps = f; cuenta.malo = f < 48 ? cuenta.malo + 1 : 0; cuenta.n = cuenta.s = 0; if (cuenta.malo >= 2 && post.calidad) { post.calidad--; A.fuegos[1].castShadow = false; if (!post.calidad) { px = .8; A.fuegos[0].castShadow = false; } cuenta.malo = 0; encuadre(); } } } // si el equipo no llega, baja reflejos y sombras solo
 }
 (async () => {
+  if (window.PAQUETE) window.RECURSOS = await baja(window.PAQUETE, p => avance(p * .62, 'Bajando al foso'));
   const [arena, g0, g1, sangre] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.glb('orco.glb'), carga.tex('tex/sangre.webp', true)]); A = arena; X = creaEfectos(scene, sangre); X.paso(1, 0); encuadre(); U.uExp.value = 1.7;
+  // los materiales se compilan en paralelo y con la barra viva; el destino fija el espacio de color, igual que en el juego
+  const compila = async d => { r.setRenderTarget(d); const p = r.compileAsync(scene, cam); r.setRenderTarget(null); await p; };
+  avance(.86, 'Encendiendo las hogueras'); await respira();
   // la luz del propio foso se refleja en pieles y metales
-  const cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }), cc = new T.CubeCamera(.1, 40, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); const env = new T.PMREMGenerator(r).fromCubemap(cub.texture).texture;
+  const cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }); await compila(cub); const cc = new T.CubeCamera(.1, 40, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); const env = new T.PMREMGenerator(r).fromCubemap(cub.texture).texture;
   scene.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } });
+  avance(.9, 'Repartiendo el acero'); await respira();
   act = [new Actor(FICHAS.barbaro, g0, scene), new Actor(FICHAS.orco, g1, scene)]; for (const a of act) for (const m of a.mats) { m.envMap = env; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; } est = act.map(a => creaEstela(scene, a.f.estela));
   A.fuegos.forEach(l => l.castShadow = true); brillo = new T.PointLight(0xff2a10, 0, 3, 1.6); foco = new T.PointLight(0xffb27a, 0, 6, 1.7); scene.add(brillo, foco); destello = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;vec4 p=modelViewMatrix*vec4(0,0,0,1);p.xy+=position.xy*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));float s=pow(a,3.)*2.+max(0.,1.-abs(v.x)*22.)*a+max(0.,1.-abs(v.y)*22.)*a;gl_FragColor=vec4(vec3(7.,.9,.25)*s,1.);}' })); destello.renderOrder = 9; destello.visible = false; scene.add(destello);
   scene.add(cam); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
   // la carne se compila aquí: si no, el primer remate se congelaba más de un segundo
-  cuadro(0); for (const q of act) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); cuadro(0); act.forEach(q => q.entero()); X.limpia();
-  va('titulo'); $('luchar').disabled = false; $('luchar').textContent = 'Entrar al foso'; $('luchar').focus({ preventScroll: true });
+  avance(.94, 'Afilando las espadas'); await respira();
+  await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of act) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); await compila(cub); avance(.99); await respira(); cuadro(0); act.forEach(q => q.entero()); X.limpia();
+  await listo(); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = 'Entrar al foso'; $('luchar').focus({ preventScroll: true });
   window.__b = { get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();

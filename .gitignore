@@ -13,3 +13,5 @@
 *.blend1
 __pycache__/
 node_modules/
+# fabricación de personajes en el PC de Ivan: rutas y material privados
+/herramientas/personajes/
