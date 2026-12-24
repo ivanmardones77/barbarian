@@ -4,7 +4,12 @@ import { RUIDO } from './ruido.glsl.js';
 import { BRASEROS, ZF, XL, H } from './arena.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-export function creaEfectos(scene) {
+// salpicaduras de Ivan (herramientas/sangre.py): celda de la hoja por tipo de corte, y dónde nace la sangre en cada una
+const CELDA = { alto: [0, 1, 2], medio: [3, 4], bajo: [5, 6], giro: [7, 8], cuello: [9, 10], roto: [11, 12, 13, 15], suelo: [11, 12, 14, 15] };
+const NACE = [[.07, .5], [.07, .5], [.12, .5], [.25, .22], [.2, .2], [.3, .8], [.5, .85], [.35, .5], [.12, .85], [.53, .92], [.45, .95], ...Array(5).fill([.5, .5])];
+const ultima = {}, elige = tipo => { const l = CELDA[tipo]; let i; do i = l[Math.random() * l.length | 0]; while (i === ultima[tipo]); return ultima[tipo] = i; }; // nunca la misma dos veces seguidas
+
+export function creaEfectos(scene, sangre) {
   const uT = { value: 0 };
   // ---- llamas ----
   const vs = `varying vec2 vUv;varying float vS;void main(){vUv=uv;vS=modelMatrix[3][0]*3.7+modelMatrix[3][2];vec3 c=(modelMatrix*vec4(0,0,0,1)).xyz;vec3 d=normalize(vec3(cameraPosition.x-c.x,0.,cameraPosition.z-c.z));vec3 r=vec3(d.z,0.,-d.x);vec2 e=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));gl_Position=projectionMatrix*viewMatrix*vec4(c+r*position.x*e.x+vec3(0,1,0)*position.y*e.y+d*position.z,1.);}`;
@@ -32,8 +37,13 @@ export function creaEfectos(scene) {
   const echa = o => { if (P.length < MX) P.push({ v0: o.vida, ...o }); };
   // ---- manchas en el suelo ----
   const MM = 260; let km = 0; const gm = new T.InstancedBufferGeometry(); { const b = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); gm.index = b.index; gm.setAttribute('position', b.attributes.position); gm.setAttribute('uv', b.attributes.uv); } const mPos = new T.InstancedBufferAttribute(new Float32Array(MM * 4), 4), mCol = new T.InstancedBufferAttribute(new Float32Array(MM * 4), 4); gm.setAttribute('ip', mPos); gm.setAttribute('ic', mCol);
-  const manchas = new T.Mesh(gm, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { uT }, vertexShader: `attribute vec4 ip,ic;varying vec2 vUv;varying vec4 vC;varying float vS;void main(){vUv=uv*2.-1.;vC=ic;vS=ip.w;vec3 q=position*ip.z;float c=cos(ip.w),s=sin(ip.w);q.xz=mat2(c,s,-s,c)*q.xz;gl_Position=projectionMatrix*viewMatrix*vec4(q.x+ip.x,.018,q.z+ip.y,1.);}`, fragmentShader: `${RUIDO}uniform float uT;varying vec2 vUv;varying vec4 vC;varying float vS;void main(){float r=length(vUv),a=atan(vUv.y,vUv.x);float b=.42+.3*vn(vec2(a*2.6+vS*9.,vS))+.16*vn(vec2(a*8.,vS*3.));float g=smoothstep(b,b-.09,r)+smoothstep(.62,.78,vn(vUv*9.+vS*20.))*smoothstep(1.,.5,r);g=min(g,1.);float ed=uT-vC.a;vec3 c=vC.rgb*(vC.r>.5?.05+1.6*exp(-ed*.55):1.);gl_FragColor=vec4(c,g*.86*smoothstep(0.,.12,ed));}` })); manchas.frustumCulled = false; manchas.layers.set(1); scene.add(manchas);
-  const charcos = [], mancha = (x, z, r) => { const i = km++ % MM; mPos.setXYZW(i, x, z, r, Math.random() * 6.28); mCol.setXYZW(i, .05, .0025, .0025, uT.value); mPos.needsUpdate = mCol.needsUpdate = true; return i; };
+  const manchas = new T.Mesh(gm, new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { uT, tS: { value: sangre } }, vertexShader: `attribute vec4 ip,ic;varying vec2 vUv;varying vec4 vC;varying float vS;void main(){vUv=uv*2.-1.;vC=ic;vS=ip.w;vec3 q=position*ip.z;float c=cos(ip.w),s=sin(ip.w);q.xz=mat2(c,s,-s,c)*q.xz;gl_Position=projectionMatrix*viewMatrix*vec4(q.x+ip.x,.018,q.z+ip.y,1.);}`, fragmentShader: `${RUIDO}uniform float uT;uniform sampler2D tS;varying vec2 vUv;varying vec4 vC;varying float vS;void main(){float ed=uT-vC.a;if(vC.r>-.5){vec4 s=texture2D(tS,(vec2(mod(vC.r,4.),floor(vC.r/4.))+vUv*.496+.5)/4.);gl_FragColor=vec4(s.rgb*.34,s.a*.92*smoothstep(0.,.08,ed));return;}float r=length(vUv),a=atan(vUv.y,vUv.x);float b=.42+.3*vn(vec2(a*2.6+vS*9.,vS))+.16*vn(vec2(a*8.,vS*3.));float g=smoothstep(b,b-.09,r)+smoothstep(.62,.78,vn(vUv*9.+vS*20.))*smoothstep(1.,.5,r);g=min(g,1.);gl_FragColor=vec4(.05,.0025,.0025,g*.86*smoothstep(0.,.12,ed));}` })); manchas.frustumCulled = false; manchas.layers.set(1); scene.add(manchas);
+  const charcos = [], mancha = (x, z, r, celda = elige('suelo')) => { const i = km++ % MM; mPos.setXYZW(i, x, z, r, Math.random() * 6.28); mCol.setXYZW(i, celda, 0, 0, uT.value); mPos.needsUpdate = mCol.needsUpdate = true; return i; };
+  // ---- salpicaduras: aparecen desde la herida, caen un poco y se deshacen ----
+  const NS = 16, sp = [], gs = new T.InstancedBufferGeometry(); { const b = new T.PlaneGeometry(1, 1); gs.index = b.index; gs.setAttribute('position', b.attributes.position); } const sPos = new T.InstancedBufferAttribute(new Float32Array(NS * 3), 3), sDat = new T.InstancedBufferAttribute(new Float32Array(NS * 4), 4); gs.setAttribute('ip', sPos); gs.setAttribute('ia', sDat); gs.instanceCount = 0;
+  const salpicadura = new T.Mesh(gs, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, uniforms: { tS: { value: sangre }, uO: { value: NACE.map(o => new T.Vector2(...o)) } },
+    vertexShader: `attribute vec3 ip;attribute vec4 ia;uniform vec2 uO[16];varying vec2 vUv;varying vec3 vD;void main(){vUv=vec2(position.x+.5,.5-position.y);vec2 d=vUv-uO[int(ia.x+.5)];vD=vec3(ia.x,ia.w,length(d));d=vec2(d.x*sign(ia.y),-d.y);float c=cos(ia.z),s=sin(ia.z);d=mat2(c,s,-s,c)*d*abs(ia.y)*(1.12-.6*exp(-ia.w*13.)+ia.w*.16);vec4 p=viewMatrix*vec4(ip,1.);p.xyz+=vec3(d,.35);gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `${RUIDO}uniform sampler2D tS;varying vec2 vUv;varying vec3 vD;void main(){vec4 t=texture2D(tS,(vec2(mod(vD.x,4.),floor(vD.x/4.))+clamp(vUv,.004,.996))/4.);float e=smoothstep(.3,1.,vD.y),n=.2+.5*vn(vUv*9.+vD.x*3.)+.3*vn(vUv*31.);float a=t.a*smoothstep(0.,.15,vD.y*9.+.12-vD.z)*smoothstep(e-.1,e+.02,n);gl_FragColor=vec4(t.rgb*.8*a,a);}` })); salpicadura.frustumCulled = false; salpicadura.renderOrder = 6; salpicadura.layers.set(1); scene.add(salpicadura);
   // ---- pedazos de carne ----
   const NC = 48, Q = [], o3 = new T.Object3D(), gc2 = new T.IcosahedronGeometry(1, 2); { const p = gc2.attributes.position; for (let i = 0; i < p.count; i++) { const k = .72 + .5 * Math.abs(Math.sin(p.getX(i) * 5.1 + p.getY(i) * 3.7) * Math.cos(p.getZ(i) * 4.3)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .7, p.getZ(i) * k); } }
   const carne = new T.InstancedMesh(gc2, new T.MeshStandardMaterial({ color: 0x4a0705, roughness: .8 }), NC); carne.frustumCulled = false; carne.castShadow = true; carne.count = 0; scene.add(carne);
@@ -43,6 +53,8 @@ export function creaEfectos(scene) {
       uT.value = t; let n = 0;
       for (const q of charcos) if (q.r < q.max) { q.r += dt * q.vel * (1.15 - q.r / q.max); mPos.setZ(q.i, q.r); mPos.needsUpdate = true; }
       Q.forEach((q, i) => { if (q.mov) { q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt); q.a += q.w * dt; if (q.p.y < q.s * .6) { q.p.y = q.s * .6; if (q.v.y < -1) mancha(q.p.x, q.p.z, rnd(.08, .2)); q.v.y *= -.25; q.v.x *= .5; q.v.z *= .5; q.w *= .4; q.mov = Math.abs(q.v.y) > .15 || Math.abs(q.v.x) > .05; } } o3.position.copy(q.p); o3.rotation.set(q.a, q.a * .7, q.a * .4); o3.scale.set(q.s * 1.7, q.s * .55, q.s); o3.updateMatrix(); carne.setMatrixAt(i, o3.matrix); }); carne.count = Q.length; carne.instanceMatrix.needsUpdate = true;
+      for (let i = sp.length - 1; i >= 0; i--) if ((sp[i].t += dt) >= sp[i].vida) sp.splice(i, 1);
+      sp.forEach((q, i) => { sPos.setXYZ(i, q.x + q.dir * q.t * .3, q.y - 1.5 * q.t * q.t, q.z); sDat.setXYZW(i, q.c, q.tam * q.dir, q.a, q.t / q.vida); }); gs.instanceCount = sp.length; sPos.needsUpdate = sDat.needsUpdate = true;
       for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; q.vida -= dt; if (q.vida <= 0) { P[i] = P[P.length - 1]; P.pop(); continue; }
         q.vy -= q.g * dt; const f = Math.exp(-q.roz * dt); q.vx *= f; q.vy *= f; q.vz *= f; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
         if (q.y < .02 && q.vy < 0) { if (q.rebota) { q.y = .02; q.vy *= -.42; q.vx *= .6; q.vz *= .6; } else { if (q.mancha && Math.random() < .24) mancha(q.x, q.z, rnd(.06, .26)); q.vida = 0; } } }
@@ -57,13 +69,14 @@ export function creaEfectos(scene) {
       if (lava) for (let i = 0; i < n / 4; i++) { const c = rnd(1.5, 5); echa({ x: p.x, y: p.y, z: p.z, vx: (dir * rnd(.1, 1.2) + rnd(-.3, .3)) * f, vy: rnd(0, 1.1) * f, vz: rnd(-.4, .6) * f, g: 7, roz: .8, vida: rnd(.3, .8), s: rnd(.005, .012), est: 1, r: c, gr: c * .2, b: c * .02, a: 0, funde: true, crece: 0 }); }
       for (let i = 0; i < n / 8; i++) echa({ x: p.x, y: p.y, z: p.z, vx: dir * rnd(.1, .8) * f, vy: rnd(0, .5) * f, vz: rnd(-.3, .3), g: 1.2, roz: 3, vida: rnd(.25, .6), s: rnd(.1, .26), est: 0, r: .05, gr: .002, b: .002, a: .34, funde: true, crece: 2 });
     },
+    salpica(tipo, p, dir, tam) { if (sp.length === NS) sp.shift(); sp.push({ x: p.x, y: p.y, z: p.z, dir: dir < 0 ? -1 : 1, tam: tam * rnd(.92, 1.1), a: tipo === 'roto' ? rnd(0, 6.28) : rnd(-.14, .14), c: elige(tipo), t: 0, vida: tipo === 'cuello' ? .6 : .42 }); },
     // arteria abierta: chorro a golpes de corazón en la dirección de la herida
     chorro(p, e, f) { for (let i = 0; i < 7; i++) { const k = rnd(.75, 1.1) * f; echa({ x: p.x, y: p.y, z: p.z, vx: e.x * k + rnd(-.32, .32), vy: e.y * k + rnd(-.1, .25), vz: e.z * k + rnd(-.22, .4), g: 9.8, roz: .3, vida: rnd(.7, 1.4), s: rnd(.014, .038), est: 1.2, r: .13, gr: .004, b: .004, a: .96, mancha: true, crece: 0 }); } },
     trozos(p, dir, n = 9, f = 1) { for (let i = 0; i < n; i++) { const q = { p: p.clone(), v: new T.Vector3((dir * rnd(.1, 1.2) + rnd(-.5, .5)) * 2.3 * f, rnd(1, 4) * f, rnd(-.8, 1.5) * f), a: rnd(0, 6), w: rnd(-14, 14), s: rnd(.009, .026), mov: true }; if (Q.length < NC) Q.push(q); else Q[Math.random() * NC | 0] = q; } },
-    charco(x, z, max = .85, vel = .3) { charcos.push({ i: mancha(x, z, .05), r: .05, max, vel }); },
+    charco(x, z, max = .85, vel = .3) { charcos.push({ i: mancha(x, z, .05, -1), r: .05, max, vel }); },
     polvo(x, z, n = 10, f = 1) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28); echa({ x: x + Math.cos(a) * .15, y: .07, z: z + Math.sin(a) * .15, vx: Math.cos(a) * rnd(.4, 1.6) * f, vy: rnd(.1, .6), vz: Math.sin(a) * rnd(.3, 1) * f, g: -.1, roz: 2.6, vida: rnd(.5, 1.3), s: rnd(.12, .3), est: 0, r: .05, gr: .038, b: .03, a: .15, funde: true, crece: 2.6 }); } },
     mancha,
-    limpia() { P.length = Q.length = charcos.length = 0; for (let i = 0; i < MM; i++) mPos.setZ(i, 0); mPos.needsUpdate = true; },
+    limpia() { sp.length = P.length = Q.length = charcos.length = 0; for (let i = 0; i < MM; i++) mPos.setZ(i, 0); mPos.needsUpdate = true; },
   };
 }
 
