@@ -1,5 +1,6 @@
 # solo el juego y su código: ni arte en bruto, ni copias, ni notas internas
 /drive/
+*.zip
 /original/
 /capturas/
 # modelos y animaciones (Mixamo) solo van dentro del juego, nunca sueltos
