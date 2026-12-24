@@ -75,6 +75,6 @@ A=hornea({'INDIRECT'}); directas[0].hide_render=True
 for l in quietas: l.hide_render=False
 B=hornea({'DIRECT','INDIRECT'}); print('HORNEADO',round(time.time()-t),'s')
 for n in A:
-    o=O[n]; c=A[n]+B[n]; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1; c=np.minimum(c,1.3) if n in('pilar','trono_calavera') else c
+    o=O[n]; c=A[n]+B[n]; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1; c=np.minimum(c,1.3) if n=='pilar' else 1.1*c/(c+1.0) if n=='trono_calavera' else c   # el haz da de lleno en el trono: se comprime para no quemar la calavera
     print(n,'media',c.mean(0).round(3),'p99',np.percentile(c,99).round(2)); o.data.color_attributes['horno'].data.foreach_set('color',np.c_[np.clip(c*tn[:,None]/4.0,0,1),np.ones(len(c))].astype('f4').ravel())
 exec(compile(_t('for m in mats.values():\n    for q in',"print('LISTO')",_c).replace('arte/cripta.','arte/trono.')+"print('LISTO')",'cripta.py','exec'))
