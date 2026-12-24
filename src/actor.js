@@ -3,15 +3,17 @@ import * as T from '../vendor/three.module.min.js';
 import { munon, Trozo } from './gore.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
-  barbaro: { glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
+  barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
     golpes: { alto: ['mandoble_slash', .22, .67], medio: ['mandoble_slash (3)', .52, .97], bajo: ['mandoble_slash (5)', .14, .53], giro: ['mandoble_high spin attack', .03, .355] }, vencido: ['mandoble_impact (5)', .25, .6], patada: ['mandoble_kick', .32, .70],
     idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', bloqueado: ['mandoble_impact', 1.9], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
     dano: { alto: ['mandoble_impact (3)', 1.5], medio: ['mandoble_impact', 1.3], bajo: ['mandoble_impact (4)', 1.1] }, muere: ['mandoble_death (2)', 'mandoble_death'], gana: 'gesto_being cocky', reta: 'mandoble_power up', especial: 'mandoble_high spin attack' },
-  orco: { glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
+  orco: { nombre: 'Uruk de brasa', reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
     golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], patada: ['hacha_melee attack kick ver. 1', .3, .66],
     idle: 'hacha_idle', anda: 'hacha_walk forward', bloqueo: 'hacha_block idle', bloqueado: ['hacha_block react large', 1.7], agacha: 'hacha_crouch idle', rueda: 'libre_falling to roll',
     dano: { alto: ['hacha_react large from left', 1.3], medio: ['hacha_react large gut', 1.5], bajo: ['hacha_react large from right', 1.6] }, muere: ['bestia_dying', 'bestia_dying'], gana: 'hacha_taunt chest thump', reta: 'hacha_taunt battlecry', especial: 'bestia_roaring' },
 };
+// mismo esqueleto y golpes que el orco
+FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {
@@ -78,7 +80,7 @@ export class Actor {
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
     if (L) {
       this.tb = Math.max(0, (this.tb || 0) - dt);
-      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) this.toca(f.bloqueo, { loop: true, fade: .09 }); else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * (f.lava ? 1.05 : .78), fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
+      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) this.toca(f.bloqueo, { loop: true, fade: .09 }); else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
       this.x += (L.x - this.x) * (1 - Math.exp(-dt * (L.estado === 'golpeado' ? 14 : 30))); const d = L.estado === 'rodar' ? L.dirRodar : L.dir, meta = d * (Math.PI / 2 - (L.muerto ? 0 : .2)); this.giro = this.giro === null ? meta : this.giro + (meta - this.giro) * (1 - Math.exp(-dt * 13));
     }
     this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.mix.update(dt); this.g.updateMatrixWorld(true);

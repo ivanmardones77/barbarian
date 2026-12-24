@@ -7,7 +7,7 @@ const SUELTOS = { FUENTE: 'cormorant-garamond.woff2', LOGO: 'logo.webp', PORTADA
 const pon = (de, c) => Object.entries({ ...Object.fromEntries(Object.entries(SUELTOS).map(([k, f]) => [k, de(f)])), CODIGO: c }).reduce((h, [k, v]) => h.replace(`%${k}%`, () => v), html), mb = f => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
 fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../arte/' + f, `<script>${js}</script>`));
 if (!process.argv.includes('rapido')) {
-  const R = [...['arena.glb', 'barbaro.glb', 'orco.glb'], ...fs.readdirSync('arte/tex').map(f => 'tex/' + f)];
+  const R = [...['arena.glb', 'barbaro.glb', 'orco.glb', 'verdugo.glb'], ...fs.readdirSync('arte/tex').map(f => 'tex/' + f)];
   fs.writeFileSync('BARBARIAN.html', pon(f => b64('arte/' + f), `<script>window.RECURSOS=${JSON.stringify(Object.fromEntries(R.map(f => [f, b64('arte/' + f)])))}</script><script>${js}</script>`));
   // la web: portada al instante y lo pesado en un solo paquete, sin modelos ni animaciones de Mixamo sueltos en el repo
   const datos = R.map(f => fs.readFileSync('arte/' + f)), indice = Buffer.from(JSON.stringify(R.map((f, i) => [f, tipo(f), datos[i].length]))), n = Buffer.alloc(4); n.writeUInt32LE(indice.length); const P = Buffer.concat([n, indice, ...datos]);
