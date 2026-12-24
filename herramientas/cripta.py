@@ -67,8 +67,7 @@ for s in(-1,1):
     caja(negro,s*(XL+1.7),3.1,0,2.4,.1,3,bis=0)
     for i in range(3): caja(suelo,s*(XL+.9+i*.8),-.1,0,.78,.2,2.6,celdas=LO)
 # 5 columnas caidas, tocones y gradas rotas; el carril queda libre
-for x,z,h,r in((-3.0,-3.7,1.7,.27),(-.1,-3.95,1.05,.26),(3.75,-4.0,1.35,.25)): caja(piedra,x,.12,z,.8,.24,.8); caja(piedra,x,.3,z,.66,.14,.66); estriada(piedra,V(x,.36,z),V(x+.03,h,z),r,.16)
-for a,b,r in((V(-4.5,.95,-3.3),V(-3.55,.28,-2.75),.27),(V(-3.3,.25,-2.55),V(-2.45,.25,-2.8),.25),(V(-1.5,.24,-3.5),V(-.75,.24,-3.2),.24),(V(4.3,.25,-2.3),V(4.95,.25,-2.75),.25)): estriada(piedra,a,b,r,.1)
+for a,b,r in((V(-4.5,.95,-3.3),V(-3.55,.28,-2.75),.27),(V(-3.3,.25,-2.55),V(-2.45,.25,-2.8),.25),(V(4.3,.25,-2.3),V(4.95,.25,-2.75),.25)): estriada(piedra,a,b,r,.1)
 for x in(-4.95,4.95): caja(piedra,x,.16,-3.75,1.25,.32,1.15,bis=.04); caja(piedra,x,.5,-3.8,.98,.38,.9,bis=.04); caja(piedra,x,.77,-3.8,1.1,.16,1.0,bis=.04)   # peanas de las gargolas
 for i in range(3): caja(piedra,3.6+i*.05,.07+i*.13,ZF+1.0-i*.27,2.4-i*.25,.14,.32,bis=.035,jit=.02)
 for i in range(110):
@@ -84,6 +83,8 @@ def pieza(n,color,x,z,giro,esc,y=0,cae=0):
     else: o.name=n; O[n]=o
 pieza('campana',(.12,.14,.1),2.95,-2.95,140,1.5,y=-.03,cae=-5)
 for s in(-1,1): pieza('gargola',(.13,.14,.12),s*4.95,-3.8,s*-24,1.3,y=.84)
+pieza('columna',(.12,.12,.08),-3.1,-3.95,8,2.35); pieza('columna',(.12,.12,.08),3.3,-4.15,-82,2.35)
+pieza('sarcofago',(.12,.12,.1),-.75,-3.9,-86,2.1)
 for o in O.values():
     if 'tono' not in o.data.attributes: o.data.attributes.new('tono','FLOAT','POINT').data.foreach_set('value',np.ones(len(o.data.vertices),'f4'))
     bpy.context.view_layer.objects.active=o
@@ -105,7 +106,7 @@ A=hornea({'INDIRECT'}); directas[0].hide_render=True
 for l in quietas+[antorcha]: l.hide_render=False
 B=hornea({'DIRECT','INDIRECT'}); print('HORNEADO',round(time.time()-t),'s')
 for n in A:
-    o=O[n]; c=A[n]+B[n]; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1
+    o=O[n]; c=A[n]+B[n]; c=np.minimum(c,1.1) if n in('columna','sarcofago') else c; tn=np.empty(len(c),'f4'); o.data.attributes['tono'].data.foreach_get('value',tn); tn[tn==0]=1
     print(n,'media',c.mean(0).round(3),'p99',np.percentile(c,99).round(2)); o.data.color_attributes['horno'].data.foreach_set('color',np.c_[np.clip(c*tn[:,None]/4.0,0,1),np.ones(len(c))].astype('f4').ravel())
 for m in mats.values():
     for q in [q for q in m.node_tree.nodes if q.type=='TEX_IMAGE']: m.node_tree.nodes.remove(q)

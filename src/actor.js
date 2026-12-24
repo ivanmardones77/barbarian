@@ -14,6 +14,8 @@ export const FICHAS = {
 };
 // mismo esqueleto y golpes que el orco
 FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', lugar: 1, reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
+// lleva maza: remata aplastando, no corta
+FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', lugar: 0, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {
@@ -109,5 +111,7 @@ export class Actor {
     const [vel, gir, R] = { cabeza: [[dir * 1.9, 3.5, .75], [3, 1.5, -dir * 9], .125], torso: [[dir * 1.15, 1.7, .5], [.5, .8, -dir * 3.2], 0], brazo: [[dir * 1.4, 2.9, .9], [4, 2, -dir * 8], 0], pierna: [[dir * 1.7, 1.6, .8], [2, 3, -dir * 7], 0] }[zona];
     this.trozos.push(new Trozo(p, medio, new T.Vector3(...vel), new T.Vector3(...gir), R, bote)); return borde;
   }
+  // maza: la cabeza no sale volando, desaparece en trozos
+  revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); return p; }
   entero() { this.uCorte.value.set(0, 0, 0, 0); for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = 0; this.brasa = 1; }
 }
