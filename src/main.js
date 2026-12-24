@@ -1,3 +1,4 @@
+import { MOVIL, MINIMO, aguanta, textura, sueltaImagenes } from './movil.js';
 import * as T from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { Combate, IA, GOLPES, PATADA, VIDA, alCuello } from './combate.js';
@@ -14,10 +15,11 @@ addEventListener('error', e => error(e.message)); addEventListener('unhandledrej
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false }); document.body.prepend(r.domElement);
 r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.info.autoReset = true;
 const scene = new T.Scene(); scene.background = new T.Color(0x020203); scene.fog = new T.FogExp2(0x0b0a0d, .03);
-const cam = new T.PerspectiveCamera(32, 1, .1, 60), post = creaPost(r), U = post.u;
+const cam = new T.PerspectiveCamera(32, 1, .1, 60), post = creaPost(r), U = post.u; if (MOVIL) post.calidad = MINIMO ? 0 : 1;
 const RIVALES = ['orco', 'verdugo', 'veterano'], PRIMERO = Math.max(0, RIVALES.indexOf(new URLSearchParams(location.search).get('rival'))); // orden de la escalera; ?rival=verdugo empieza en él
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
-const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza(fetch(ruta(n)).then(r => window.RECURSOS ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).then(r => r.arrayBuffer()).then(b => gl.parseAsync(b, ''))), tex: async (n, color) => { const t = await pieza(tl.loadAsync(ruta(n))); t.flipY = /estandarte|huesos|frente|candelabro|fondo/.test(n); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
+let fila = Promise.resolve(); const trae = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; }; // en el móvil, un modelo cada vez
+const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza((MOVIL ? trae : f => f())(() => fetch(ruta(n)).then(r => window.RECURSOS ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).then(r => r.arrayBuffer()).then(b => gl.parseAsync(b, '')).then(g => { if (MOVIL) sueltaImagenes(r, g.scene); return g; }))), tex: async (n, color) => { const gira = /estandarte|huesos|frente|candelabro|fondo/.test(n), t = await pieza(MOVIL ? textura(ruta(n), gira) : tl.loadAsync(ruta(n))); t.flipY = gira; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
 
 let base = 5.9, px = 1;
 function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en vertical
@@ -143,7 +145,7 @@ function bucle(ahora) {
 }
 (async () => {
   if (window.PAQUETE) window.RECURSOS = await baja(window.PAQUETE, p => avance(p * .62, 'Bajando al foso'));
-  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); X = creaEfectos(scene, sangre, arena); X.paso(1, 0); { const f = { ...arena, llama: X.llama }; lugares = [arena, ...await Promise.all([creaCripta(scene, carga, f), creaTrono(scene, carga, f)])]; } lleva(0); encuadre(); U.uExp.value = 1.7;
+  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); X = creaEfectos(scene, sangre, arena); X.paso(1, 0); { const f = { ...arena, llama: X.llama }; lugares = [arena, ...await Promise.all([creaCripta(scene, carga, f), creaTrono(scene, carga, f)])]; } if (MOVIL) scene.traverse(o => o.shadow?.mapSize.multiplyScalar(.5)); lleva(0); encuadre(); U.uExp.value = 1.7;
   // los materiales se compilan en paralelo y con la barra viva; el destino fija el espacio de color, igual que en el juego
   const compila = async d => { r.setRenderTarget(d); const p = r.compileAsync(scene, cam); r.setRenderTarget(null); await p; };
   avance(.86, 'Encendiendo las hogueras'); await respira();
@@ -157,6 +159,7 @@ function bucle(ahora) {
   // la carne se compila aquí: si no, el primer remate se congelaba más de un segundo
   avance(.94, 'Afilando las espadas'); await respira();
   await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of todos) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(cub); avance(.99); await respira(); cuadro(0); act[0].entero(); for (const i of lugares.keys()) { lleva(i); cuadro(0); } sube(piso); X.limpia();
-  await listo(); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true });
+  if (MOVIL) sueltaImagenes(r, scene); if (window.PAQUETE) Object.values(window.RECURSOS).forEach(URL.revokeObjectURL);
+  await listo(); if (MOVIL) setTimeout(aguanta, 15000); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true });
   window.__b = { get piso() { return piso; }, get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();
