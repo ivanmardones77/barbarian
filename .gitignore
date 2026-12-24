@@ -1,0 +1,14 @@
+# solo el juego y su código: ni arte en bruto, ni copias, ni notas internas
+/drive/
+/original/
+/capturas/
+# modelos y animaciones (Mixamo) solo van dentro del juego, nunca sueltos
+/arte/*
+!/arte/CormorantGaramond-OFL.txt
+/juego/
+/BARBARIAN.html
+/ESTADO.md
+*.blend
+*.blend1
+__pycache__/
+node_modules/

@@ -1,0 +1,9 @@
+// node herramientas/monta.mjs -> juego/index.html (ligero, con servidor) y BARBARIAN.html (todo dentro, doble clic)
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
+const esbuild = createRequire('D:/WORK/CLAUDE/OpenMontage/remotion-composer/')('esbuild');
+const js = (await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false })).outputFiles[0].text.replaceAll('</script', '<\\/script');
+const html = fs.readFileSync('src/index.html', 'utf8'), b64 = (f, m) => `data:${m};base64,${fs.readFileSync(f).toString('base64')}`, webp = f => b64(f, 'image/webp');
+const pon = (de, fuente, c) => html.replace('%FUENTE%', () => fuente).replace('%LOGO%', () => de('arte/logo.webp')).replace('%PORTADA%', () => de('arte/portada.webp')).replace('%VERTICAL%', () => de('arte/portada_vertical.webp')).replace('%CODIGO%', () => c);
+fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../' + f, '../arte/cormorant-garamond.woff2', `<script>${js}</script>`));
+if (!process.argv.includes('rapido')) { const R = {}; for (const f of ['arena.glb', 'barbaro.glb', 'orco.glb']) R[f] = b64('arte/' + f, 'model/gltf-binary'); for (const f of fs.readdirSync('arte/tex')) R['tex/' + f] = b64('arte/tex/' + f, 'image/webp'); fs.writeFileSync('BARBARIAN.html', pon(webp, b64('arte/cormorant-garamond.woff2', 'font/woff2'), `<script>window.RECURSOS=${JSON.stringify(R)}</script><script>${js}</script>`)); fs.copyFileSync('BARBARIAN.html', 'index.html'); /* la web de GitHub: un archivo, sin modelos ni animaciones de Mixamo sueltos en el repo */ console.log('BARBARIAN.html', (fs.statSync('BARBARIAN.html').size / 2 ** 20).toFixed(1), 'MiB'); }
+console.log('juego/index.html', (js.length / 1024).toFixed(0), 'KiB');
