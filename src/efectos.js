@@ -10,20 +10,20 @@ const CELDA = { alto: rango(0, 4), medio: [5, 6, 8, 9], tripa: [7], bajo: rango(
 const NACE = [[.05, .5], [.05, .5], [.12, .5], [.04, .5], [.03, .55], [.2, .2], [.2, .18], [.2, .15], [.62, .15], [.47, .15], [.2, .85], [.55, .88], [.1, .85], [.3, .5], [.06, .88], [.06, .94], [.5, .5], [.18, .88], [.52, .94], [.45, .95], [.5, .57], ...Array(18).fill([.5, .5])];
 const ultima = {}, elige = tipo => { const l = CELDA[tipo]; let i; do i = l[Math.random() * l.length | 0]; while (i === ultima[tipo]); return ultima[tipo] = i; }; // nunca la misma dos veces seguidas
 
-export function creaEfectos(scene, sangre) {
+export function creaEfectos(scene, sangre, foso) {
   const uT = { value: 0 };
   // ---- llamas ----
   const vs = `varying vec2 vUv;varying float vS;void main(){vUv=uv;vS=modelMatrix[3][0]*3.7+modelMatrix[3][2];vec3 c=(modelMatrix*vec4(0,0,0,1)).xyz;vec3 d=normalize(vec3(cameraPosition.x-c.x,0.,cameraPosition.z-c.z));vec3 r=vec3(d.z,0.,-d.x);vec2 e=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));gl_Position=projectionMatrix*viewMatrix*vec4(c+r*position.x*e.x+vec3(0,1,0)*position.y*e.y+d*position.z,1.);}`;
   const llama = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uT }, vertexShader: vs, fragmentShader: `${RUIDO}uniform float uT;varying vec2 vUv;varying float vS;void main(){vec2 p=vUv*2.-1.;float y=vUv.y;float t=uT*1.5+vS;p.x+=(fbm(vec2(p.x*1.4+vS,y*2.2-t*1.4))-.47)*1.15*y;float n=fbm(vec2(p.x*2.6+vS,y*2.4-t*2.2)),n2=fbm(vec2(p.x*6.+vS,y*5.-t*3.6));float an=(.74*pow(max(1.-y,0.),.62))*smoothstep(-.05,.16,y);float f=an-abs(p.x)+(n-.5)*.75*(.35+y)+(n2-.5)*.28;f=smoothstep(.02,.5,f)*smoothstep(1.,.7,y);vec3 c=mix(vec3(1.,.10,.01),vec3(1.,.42,.07),smoothstep(.1,.55,f));c=mix(c,vec3(1.,.80,.34),smoothstep(.55,1.,f));gl_FragColor=vec4(c*f*(.9+1.7*f),1.);}` });
-  const g1 = new T.PlaneGeometry(1, 1).translate(0, .5, 0), fuego = (x, y, z, an, al) => { const m = new T.Mesh(g1, llama); m.position.set(x, y, z); m.scale.set(an, al, 1); m.renderOrder = 5; scene.add(m); };
+  const g1 = new T.PlaneGeometry(1, 1).translate(0, .5, 0), fuego = (x, y, z, an, al, g = foso.g) => { const m = new T.Mesh(g1, llama); m.position.set(x, y, z); m.scale.set(an, al, 1); m.renderOrder = 5; g.add(m); return m; };
   for (const [x, z] of BRASEROS) { fuego(x, .92, z, 1.3, 1.25); fuego(x + .16, .94, z + .16, .85, .8); fuego(x - .22, .94, z + .1, .75, .95); }
   const velas = [-1, 1].flatMap(s => [[1.36, .42, .16], [1.47, .36, .3], [1.57, .44, .1], [1.66, .36, .22], [1.42, .26, .42]].map(([d, z, h]) => [s * d, ZF - 3.5 + z, h])); for (const [x, z, h] of velas) fuego(x, H + .005 + h, z, .13, .19);
-  const cera = new T.InstancedMesh(new T.CylinderGeometry(.036, .044, 1, 10).translate(0, .5, 0), new T.MeshStandardMaterial({ color: 0xc2a070, emissive: 0x8a3a0c, emissiveIntensity: .8, roughness: .5 }), velas.length); { const o = new T.Object3D(); velas.forEach(([x, z, h], i) => { o.position.set(x, H + .02, z); o.scale.set(1, h, 1); o.updateMatrix(); cera.setMatrixAt(i, o.matrix); }); } cera.frustumCulled = false; scene.add(cera);
+  const cera = new T.InstancedMesh(new T.CylinderGeometry(.036, .044, 1, 10).translate(0, .5, 0), new T.MeshStandardMaterial({ color: 0xc2a070, emissive: 0x8a3a0c, emissiveIntensity: .8, roughness: .5 }), velas.length); { const o = new T.Object3D(); velas.forEach(([x, z, h], i) => { o.position.set(x, H + .02, z); o.scale.set(1, h, 1); o.updateMatrix(); cera.setMatrixAt(i, o.matrix); }); } cera.frustumCulled = false; foso.g.add(cera);
   const horno = new T.ShaderMaterial({ uniforms: { uT }, vertexShader: `varying vec2 vUv;varying float vS;void main(){vUv=uv;vS=modelMatrix[3][0];gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `${RUIDO}uniform float uT;varying vec2 vUv;varying float vS;void main(){float t=uT*.9;float n=fbm(vec2(vUv.x*4.+vS,vUv.y*2.6-t)),m=fbm(vec2(vUv.x*9.-vS,vUv.y*6.-t*1.9));float f=(1.25-vUv.y*1.15)+(n-.5)*1.5+(m-.5)*.5;f=clamp(f,0.,1.4);vec3 c=mix(vec3(.10,.012,.0),vec3(1.,.20,.025),smoothstep(.15,.75,f));c=mix(c,vec3(1.,.62,.2),smoothstep(.75,1.35,f));gl_FragColor=vec4(c*(.2+1.5*f*f),1.);}` });
-  for (const x of [-4.05, 4.05]) { const m = new T.Mesh(new T.PlaneGeometry(1.9, 2), horno); m.position.set(x, .9, ZF - 1.1); scene.add(m); }
+  for (const x of [-4.05, 4.05]) { const m = new T.Mesh(new T.PlaneGeometry(1.9, 2), horno); m.position.set(x, .9, ZF - 1.1); foso.g.add(m); }
   // al fondo de los túneles, resplandor con humo en vez de una pared de fuego
   const tunel = new T.ShaderMaterial({ uniforms: { uT }, vertexShader: horno.vertexShader, fragmentShader: `${RUIDO}uniform float uT;varying vec2 vUv;varying float vS;void main(){vec2 p=(vUv-vec2(.5,.22))*vec2(1.5,1.15);float n=fbm(vUv*vec2(3.,2.)+vec2(vS,-uT*.12));float g=exp(-dot(p,p)*5.5)*(.45+n);gl_FragColor=vec4(vec3(1.,.34,.08)*g*.95,1.);}` });
-  for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(2.8, 3.1), tunel); m.position.set(s * (XL + 2.7), 1.5, 0); m.rotation.y = -s * Math.PI / 2; scene.add(m); }
+  for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(2.8, 3.1), tunel); m.position.set(s * (XL + 2.7), 1.5, 0); m.rotation.y = -s * Math.PI / 2; foso.g.add(m); }
 
   // ---- ceniza y pavesas, todo en la tarjeta ----
   const N = 900, p = new Float32Array(N * 3), s = new Float32Array(N * 2); for (let i = 0; i < N; i++) { p.set([rnd(-6, 6), Math.random(), rnd(-4, 3.4)], i * 3); s.set([Math.random(), i < 620 ? 0 : 1], i * 2); if (i >= 620) { const b = BRASEROS[i % 2]; p[i * 3] = b[0] + rnd(-.35, .35); p[i * 3 + 2] = b[1] + rnd(-.35, .35); } }
@@ -54,6 +54,7 @@ export function creaEfectos(scene, sangre) {
   const carne = new T.InstancedMesh(gc2, new T.MeshStandardMaterial({ color: 0x4a0705, roughness: .8 }), NC); carne.frustumCulled = false; carne.castShadow = true; carne.count = 0; scene.add(carne);
 
   return {
+    llama: (x, y, z, an, al) => { const m = fuego(x, y, z, an, al); m.removeFromParent(); return m; }, pavesas: n => gc.setDrawRange(0, n), // las de los braseros van al final
     paso(t, dt) { if (lente.visible) lente.visible = (uL.uE.value += dt) < 3.4;
       uT.value = t; let n = 0;
       for (const q of charcos) if (q.r < q.max) { q.r += dt * q.vel * (1.15 - q.r / q.max); mPos.setZ(q.i, q.r); mPos.needsUpdate = true; }

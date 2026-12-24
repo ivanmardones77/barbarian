@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { Combate, IA, GOLPES, PATADA, VIDA, alCuello } from './combate.js';
-import { creaArena, XL } from './arena.js';
+import { creaArena, XL } from './arena.js'; import { creaCripta } from './cripta.js';
 import { creaEfectos, creaEstela } from './efectos.js';
 import { Actor, FICHAS } from './actor.js';
 import { creaPost } from './post.js';
@@ -17,7 +17,7 @@ const scene = new T.Scene(); scene.background = new T.Color(0x020203); scene.fog
 const cam = new T.PerspectiveCamera(32, 1, .1, 60), post = creaPost(r), U = post.u;
 const RIVALES = ['orco', 'verdugo'], PRIMERO = Math.max(0, RIVALES.indexOf(new URLSearchParams(location.search).get('rival'))); // orden de la escalera; ?rival=verdugo empieza en él
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
-const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza(gl.loadAsync(ruta(n))), tex: async (n, color) => { const t = await pieza(tl.loadAsync(ruta(n))); t.flipY = /estandarte|huesos|frente/.test(n); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
+const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza(fetch(ruta(n)).then(r => window.RECURSOS ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).then(r => r.arrayBuffer()).then(b => gl.parseAsync(b, ''))), tex: async (n, color) => { const t = await pieza(tl.loadAsync(ruta(n))); t.flipY = /estandarte|huesos|frente/.test(n); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
 
 let base = 5.9, px = 1;
 function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en vertical
@@ -48,11 +48,16 @@ const pintaVict = () => gana.forEach((n, i) => [...$('w' + i).children].forEach(
 const cartel = (t, d = 1.5, rojo) => { const q = $('cartel'); q.textContent = t; q.style.setProperty('--d', d + 's'); q.classList.remove('va'); q.classList.toggle('rojo', !!rojo); q.classList.toggle('ko', fase === 'ko'); void q.offsetWidth; q.classList.add('va'); };
 
 // ---- estado del duelo ----
-let A, X, act, est, rivales, estelas, piso = PRIMERO, c = new Combate(), ia, fase = 'carga', tf = 0, asalto = 0, gana = [0, 0], t = 0, para = 0, lento = 1, tiembla = 0, ganador = null, tajo = null, aviso = null, hecho = {}, siguePos = new T.Vector3();
+let A, X, act, est, rivales, estelas, lugares, reflejos = [], piso = PRIMERO, c = new Combate(), ia, fase = 'carga', tf = 0, asalto = 0, gana = [0, 0], t = 0, para = 0, lento = 1, tiembla = 0, ganador = null, tajo = null, aviso = null, hecho = {}, siguePos = new T.Vector3();
 const una = (k, cond, f) => { if (cond && !hecho[k]) { hecho[k] = 1; f(); } }, va = f => { fase = f; tf = 0; hecho = {}; };
 function coloca(x0, x1) { act.forEach((a, i) => { a.entero(); a.x = i ? x1 : x0; a.giro = null; a.toca(a.f.idle, { loop: true, fade: 0 }); }); }
+// en vertical la cámara se aleja tanto que asoma el canto del suelo: se funde a negro
+const orilla = new T.Mesh(new T.PlaneGeometry(40, 4.6), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying float k;void main(){k=1.-uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float k;void main(){gl_FragColor=vec4(0.,0.,0.,smoothstep(0.,.6,k));}' })); orilla.rotation.x = -Math.PI / 2; orilla.position.set(0, .02, 4.7); orilla.renderOrder = 4; orilla.layers.set(1);
+function lleva(n) { // cambia de escenario: geometría, luces, niebla y lo que se refleja en los luchadores
+  A = lugares[n]; lugares.forEach((l, i) => l.g.visible = i === n); A.monta(); scene.fog.color.set(A.niebla[0]); scene.fog.density = A.niebla[1]; X.pavesas(A.pavesas); audio.lugar(A.gente); foco?.color.set(A.foco); if (reflejos[n]) for (const a of rivales ? [act[0], ...rivales] : []) for (const m of a.mats) m.envMap = reflejos[n];
+}
 function sube(n) { // el rival que toca sale a escena y los demás se retiran con sus pedazos
-  piso = n; rivales.forEach((a, i) => { a.entero(); a.uSangre.value = a.uFilo.value = 0; a.g.visible = i === n; estelas[i + 1].paso(a.v[0], a.v[1], false, 9); }); act[1] = rivales[n]; est[1] = estelas[n + 1]; document.querySelectorAll('.nom')[1].textContent = act[1].f.nombre;
+  piso = n; rivales.forEach((a, i) => { a.entero(); a.uSangre.value = a.uFilo.value = 0; a.g.visible = i === n; estelas[i + 1].paso(a.v[0], a.v[1], false, 9); }); act[1] = rivales[n]; est[1] = estelas[n + 1]; lleva(act[1].f.lugar); document.querySelectorAll('.nom')[1].textContent = act[1].f.nombre;
 }
 function empieza() { if (!['titulo', 'fin'].includes(fase)) return; if (fase === 'fin' && !ganador) sube((piso + 1) % rivales.length); gana = [0, 0]; asalto = 0; X.limpia(); c = new Combate(); coloca(-XL - 1.1, XL + 1.1); act.forEach(a => a.uSangre.value = a.uFilo.value = 0); act[0].giro = Math.PI / 2; act[1].giro = -Math.PI / 2; cl.remove('titulo', 'fin'); U.uMuerte.value = 0; pintaVict(); pintaVida(); va('entrada'); audio.animo(.35); audio.suena('cadena', .8, { x: -3 }); }
 function nuevoAsalto() { c = new Combate(gana.map(n => n === 1)); ia = new IA(Math.min(2, asalto + piso)); coloca(-1.6, 1.6); $('asalto').textContent = NUM[asalto]; pintaVida(); cl.add('jugando'); U.uMuerte.value = 0; va('listos'); audio.animo(.4 + asalto * .2); }
@@ -87,14 +92,14 @@ function golpea(hs, sh, p, i, acero) { para = Math.max(para, hs); tiembla = Math
 // ---- cámara ----
 const cp = new T.Vector3(0, 1.65, 6), ct = new T.Vector3(0, 1.45, 0), dp = new T.Vector3(), dt3 = new T.Vector3(); let fov = 32, dfov = 32;
 function camara(dt) {
-  const v = cam.aspect < 1, m = (act[0].x + act[1].x) / 2; let k = 6; dfov = 32;
+  const v = cam.aspect < 1, m = (act[0].x + act[1].x) / 2; orilla.visible = v; let k = 6; dfov = 32;
   if (fase === 'titulo' || fase === 'carga') { const a = Math.sin(t * .11) * .22; dp.set(v ? .2 + a : -1.35 + a, .82, v ? 4.4 : 3.3); dt3.set(v ? .55 : -.55, v ? .9 : 1.42, 0); k = 40; dfov = v ? 44 : 36; }
   else if (fase === 'entrada') { if (tf < 2.7) { dp.set(-1.75 + tf * .16, .5, 2.5); dt3.set(Math.max(-4.9, act[0].x + .35), 1.3, 0); k = tf < .05 ? 999 : 5; dfov = v ? 48 : 38; } else { dp.set(2.0 - (tf - 2.7) * .13, .45, 2.45); dt3.set(Math.min(4.9, act[1].x - .2), 1.38, 0); k = tf < 2.76 ? 999 : 5; dfov = v ? 48 : 36; } }
   else if (tajo) { const [a, d] = tajo, s = Math.sign(d.x - a.x) || 1; dp.set(m - s * .25, 1.38, v ? 4.7 : 2.35); dt3.set(lerp(m, d.x, .45), 1.42, 0); k = 13; } // el tiempo se frena y la cámara entra al cuello
   else if (fase === 'ko' && act[1 - ganador].trozos.length && tf < 3) { const d = act[1 - ganador], q = d.trozos[0].g.position, l = tf < .5 ? .3 : .62; dp.set(lerp(d.x, q.x, .5) - Math.sign(q.x - d.x) * .3, .95, (v ? 5 : 3.5) + Math.min(1.6, Math.abs(q.x - d.x) * .8)); dt3.set(lerp(d.x, q.x, l), lerp(1.05, Math.min(2.1, q.y), l), lerp(0, q.z, l)); k = 4.5; } // y luego sigue al pedazo
   else if (fase === 'ko' && tf < 2.5) { const s = Math.sign(siguePos.x - act[ganador].x) || 1; dp.set(m + s * .75, .95, base * (v ? .62 : .56)); dt3.set(lerp(m, act[1 - ganador].x, .35), 1.02, 0); k = 3.2; }
   else if (fase === 'fin') { const w = act[ganador]; dp.set(w.x + Math.sin(t * .22) * .55 + .35, .75, v ? 3.9 : 2.9); dt3.set(w.x + (v ? 0 : 0), v ? 1.1 : 1.22, 0); k = 1.6; dfov = v ? 42 : 36; }
-  else { const z = c.L.some(l => l.vencido) ? .9 : Math.max(0, 1 - Math.abs(act[0].x - act[1].x) / 2.2) * .35; dp.set(m * (v ? .84 : .5), 1.65 - z * .25, base - z); dt3.set(m * (v ? .84 : .42), 1.45, 0); k = 5; }
+  else { const z = c.L.some(l => l.vencido) ? .9 : Math.max(0, 1 - Math.abs(act[0].x - act[1].x) / 2.2) * .35; const lejos = v ? Math.max(base - z, (Math.abs(act[0].x - act[1].x) / 2 + .7) / (Math.tan(T.MathUtils.degToRad(16)) * cam.aspect)) : base - z; /* en vertical se abre hasta que caben los dos */ dp.set(m * (v ? 1 : .5), 1.65 - z * .25 + Math.max(0, lejos - base) * .06, lejos); dt3.set(m * (v ? 1 : .42), 1.45, 0); k = 5; }
   const q = 1 - Math.exp(-dt * k); cp.lerp(dp, q); ct.lerp(dt3, q); fov = lerp(fov, dfov, q); const s = tiembla, n = f => Math.sin(t * f) + Math.sin(t * f * 1.73 + 2);
   cam.position.set(cp.x + n(61) * s * .45 + Math.sin(t * .5) * .012, cp.y + n(73) * s * .4 + Math.sin(t * .37) * .01, cp.z); cam.lookAt(ct.x, ct.y, ct.z); cam.rotateZ(n(47) * s * .05); if (Math.abs(cam.fov - fov) > .01) { cam.fov = fov; } cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uFoco.value = cp.distanceTo(ct); tiembla *= Math.exp(-dt * 7); if (tiembla < .0005) tiembla = 0;
 }
@@ -138,20 +143,20 @@ function bucle(ahora) {
 }
 (async () => {
   if (window.PAQUETE) window.RECURSOS = await baja(window.PAQUETE, p => avance(p * .62, 'Bajando al foso'));
-  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); A = arena; X = creaEfectos(scene, sangre); X.paso(1, 0); encuadre(); U.uExp.value = 1.7;
+  const [arena, g0, sangre, ...gs] = await Promise.all([creaArena(scene, carga), carga.glb('barbaro.glb'), carga.tex('tex/sangre.webp', true), ...RIVALES.map(n => carga.glb(FICHAS[n].glb))]); X = creaEfectos(scene, sangre, arena); X.paso(1, 0); lugares = [arena, await creaCripta(scene, carga, { ...arena, llama: X.llama })]; lleva(0); encuadre(); U.uExp.value = 1.7;
   // los materiales se compilan en paralelo y con la barra viva; el destino fija el espacio de color, igual que en el juego
   const compila = async d => { r.setRenderTarget(d); const p = r.compileAsync(scene, cam); r.setRenderTarget(null); await p; };
   avance(.86, 'Encendiendo las hogueras'); await respira();
   // la luz del propio foso se refleja en pieles y metales
-  const cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }); await compila(cub); const cc = new T.CubeCamera(.1, 40, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); const env = new T.PMREMGenerator(r).fromCubemap(cub.texture).texture;
-  scene.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } });
+  const cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }); await compila(cub); const cc = new T.CubeCamera(.1, 40, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); const pm = new T.PMREMGenerator(r); lugares.forEach((l, i) => { lleva(i); l.paso(1, 0); l.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; });
+  [scene, lugares[1].g].forEach((raiz, i) => raiz.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = reflejos[i]; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } }));
   avance(.9, 'Repartiendo el acero'); await respira();
-  rivales = RIVALES.map((n, i) => new Actor(FICHAS[n], gs[i], scene)); act = [new Actor(FICHAS.barbaro, g0, scene), rivales[piso]]; const todos = [act[0], ...rivales]; for (const a of todos) for (const m of a.mats) { m.envMap = env; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; } estelas = todos.map(a => creaEstela(scene, a.f.estela)); est = [estelas[0], estelas[piso + 1]];
+  rivales = RIVALES.map((n, i) => new Actor(FICHAS[n], gs[i], scene)); act = [new Actor(FICHAS.barbaro, g0, scene), rivales[piso]]; const todos = [act[0], ...rivales]; for (const a of todos) for (const m of a.mats) { m.envMap = reflejos[0]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; } estelas = todos.map(a => creaEstela(scene, a.f.estela)); est = [estelas[0], estelas[piso + 1]];
   A.fuegos.forEach(l => l.castShadow = true); brillo = new T.PointLight(0xff2a10, 0, 3, 1.6); foco = new T.PointLight(0xffb27a, 0, 6, 1.7); scene.add(brillo, foco); destello = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;vec4 p=modelViewMatrix*vec4(0,0,0,1);p.xy+=position.xy*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));float s=pow(a,3.)*2.+max(0.,1.-abs(v.x)*22.)*a+max(0.,1.-abs(v.y)*22.)*a;gl_FragColor=vec4(vec3(7.,.9,.25)*s,1.);}' })); destello.renderOrder = 9; destello.visible = false; scene.add(destello);
-  scene.add(cam); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
+  scene.add(cam, orilla); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
   // la carne se compila aquí: si no, el primer remate se congelaba más de un segundo
   avance(.94, 'Afilando las espadas'); await respira();
-  await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of todos) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(cub); avance(.99); await respira(); cuadro(0); act[0].entero(); sube(piso); X.limpia();
+  await compila(cub); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); for (const q of todos) { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); } X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(cub); avance(.99); await respira(); cuadro(0); act[0].entero(); lleva(1); cuadro(0); sube(piso); X.limpia();
   await listo(); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true });
   window.__b = { get piso() { return piso; }, get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();

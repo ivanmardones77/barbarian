@@ -7,13 +7,13 @@ export const FICHAS = {
     golpes: { alto: ['mandoble_slash', .22, .67], medio: ['mandoble_slash (3)', .52, .97], bajo: ['mandoble_slash (5)', .14, .53], giro: ['mandoble_high spin attack', .03, .355] }, vencido: ['mandoble_impact (5)', .25, .6], patada: ['mandoble_kick', .32, .70],
     idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', bloqueado: ['mandoble_impact', 1.9], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
     dano: { alto: ['mandoble_impact (3)', 1.5], medio: ['mandoble_impact', 1.3], bajo: ['mandoble_impact (4)', 1.1] }, muere: ['mandoble_death (2)', 'mandoble_death'], gana: 'gesto_being cocky', reta: 'mandoble_power up', especial: 'mandoble_high spin attack' },
-  orco: { nombre: 'Uruk de brasa', reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
+  orco: { nombre: 'Uruk de brasa', lugar: 0, reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
     golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], patada: ['hacha_melee attack kick ver. 1', .3, .66],
     idle: 'hacha_idle', anda: 'hacha_walk forward', bloqueo: 'hacha_block idle', bloqueado: ['hacha_block react large', 1.7], agacha: 'hacha_crouch idle', rueda: 'libre_falling to roll',
     dano: { alto: ['hacha_react large from left', 1.3], medio: ['hacha_react large gut', 1.5], bajo: ['hacha_react large from right', 1.6] }, muere: ['bestia_dying', 'bestia_dying'], gana: 'hacha_taunt chest thump', reta: 'hacha_taunt battlecry', especial: 'bestia_roaring' },
 };
 // mismo esqueleto y golpes que el orco
-FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
+FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', lugar: 1, reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {
