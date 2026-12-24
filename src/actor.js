@@ -1,6 +1,6 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { munon, Trozo } from './gore.js'; import { RUIDO } from './ruido.glsl.js';
+import { munon, Trozo } from './gore.js'; import { creaCuerpo, apunta, busca, blanco, cruce } from './choque.js'; import { GOLPES } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
@@ -16,6 +16,7 @@ export const FICHAS = {
 FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', lugar: 1, reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
 // lleva maza: remata aplastando, no corta
 FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', lugar: 2, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
+const PQ = [new T.Vector3(), new T.Vector3(), new T.Vector3()], ARRIBA = new T.Vector3(0, 1, 0), EJE = new T.Vector3(), GIRO = new T.Quaternion(), PADRE = new T.Quaternion(), MM = new T.Matrix4();
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {
@@ -24,7 +25,8 @@ export class Actor {
     this.uCorte = { value: new T.Vector4() }; this.uBrasa = { value: 1 }; this.mallas = []; this.hueso = {}; this.m.traverse(o => { if (o.isBone) this.hueso[o.name] = o; if (o.isSkinnedMesh) this.mallas.push(o); });
     this.cab = Object.values(this.hueso).find(b => /Head$/.test(b.name)); this.caderas = Object.values(this.hueso).find(b => /Hips$/.test(b.name)); this.pecho = Object.values(this.hueso).find(b => /Spine2$/.test(b.name)); this.arma = this.hueso.Espada; this.pies = Object.values(this.hueso).filter(b => /ToeBase$/.test(b.name));
     this.raiz = RAIZ.map(e => Object.values(this.hueso).find(b => e.test(b.name))); this.zona = this.raiz.map(h => { const s = new Set(); h.traverse(b => s.add(b)); return s; }); this.zona[2].add(this.arma); // el arma se va con el torso
-    this.mats = []; this.trozos = []; this.heridas = []; this.uSangre = { value: 0 }; this.uFilo = { value: 0 }; let H = 0; for (const o of this.mallas) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; H = Math.max(H, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }
+    this.mats = []; this.trozos = []; this.heridas = []; this.uSangre = { value: 0 }; this.uFilo = { value: 0 }; this.uTajo = { value: [0, 1, 2].map(() => new T.Vector4()) }; this.uPlano = { value: [0, 1, 2].map(() => new T.Vector3(0, 1, 0)) }; this.nt = 0; let H = 0; for (const o of this.mallas) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; H = Math.max(H, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }
+    this.H = H;
     for (const o of this.mallas) {
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const { skinIndex: J, skinWeight: W, position: P } = o.geometry.attributes, z = new Float32Array(P.count * 4), pi = new Float32Array(P.count * 4), hs = o.skeleton.bones;
       for (let i = 0; i < P.count; i++) { pi.set([P.getX(i) / H, P.getY(i) / H, P.getZ(i) / H], i * 4); for (let k = 0; k < 4; k++) { const b = hs[J.getComponent(i, k)], p = W.getComponent(i, k); if (!p) continue; for (let n = 0; n < 4; n++) if (this.zona[n].has(b)) z[i * 4 + n] += p; if (b === this.arma) pi[i * 4 + 3] += p; } }
@@ -33,7 +35,7 @@ export class Actor {
       // el mapa de brillo solo trae parte de las grietas: el resto sale del naranja de la textura de color
       const lava = s => { if (!piel) return; s.uniforms.uBrasa = this.uBrasa; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uBrasa;\nvoid main() {').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float g=smoothstep(.07,.4,diffuseColor.r-diffuseColor.b);totalEmissiveRadiance+=vec3(1.,.24,.035)*(g*g*2.6+g*.35)*uBrasa;}'); };
       // la sangre cala por manchas: poca con los primeros golpes, casi todo al final; el filo se tiñe al cortar
-      const mancha = s => { s.uniforms.uSangre = this.uSangre; s.uniforms.uFilo = this.uFilo; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aPiel;varying vec4 vPiel;\nvoid main() {vPiel=aPiel;'); s.fragmentShader = s.fragmentShader.replace('void main() {', RUIDO + 'uniform float uSangre,uFilo;varying vec4 vPiel;\nvoid main() {').replace('#include <color_fragment>', '#include <color_fragment>\nfloat sg;{vec3 p=vPiel.xyz;float n=fbm(p.xy*13.+p.z*9.)*.62+fbm(p.zy*31.+p.x*17.)*.38;float g=fbm(vec2(p.x*90.+p.z*60.,p.y*7.));float u=mix(uSangre,uFilo,step(.5,vPiel.w));float um=.735-u*.17;sg=u<.01?0.:smoothstep(um,um+.045,n+g*.16);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.0025,.002)*(.5+n),sg*.9);}').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.38,sg*.8);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-sg*.8;'); };
+      const mancha = s => { s.uniforms.uSangre = this.uSangre; s.uniforms.uFilo = this.uFilo; s.uniforms.uTajo = this.uTajo; s.uniforms.uPlano = this.uPlano; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aPiel;varying vec4 vPiel;\nvoid main() {vPiel=aPiel;'); s.fragmentShader = s.fragmentShader.replace('void main() {', RUIDO + 'uniform float uSangre,uFilo;uniform vec4 uTajo[3];uniform vec3 uPlano[3];varying vec4 vPiel;\nvoid main() {').replace('#include <color_fragment>', '#include <color_fragment>\nfloat sg;{vec3 p=vPiel.xyz;float n=fbm(p.xy*13.+p.z*9.)*.62+fbm(p.zy*31.+p.x*17.)*.38;float g=fbm(vec2(p.x*90.+p.z*60.,p.y*7.));float u=mix(uSangre,uFilo,step(.5,vPiel.w));float um=.735-u*.17;sg=u<.01?0.:smoothstep(um,um+.045,n+g*.16);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.0025,.002)*(.5+n),sg*.9);if(vPiel.w<.5)for(int i=0;i<3;i++){vec3 d=p-uTajo[i].xyz;float r=uTajo[i].w,l=length(d);if(l<r){float a=1.-l/r,g=abs(dot(d,uPlano[i]))+(n-.5)*.006,w=.0065*sqrt(a);float b=smoothstep(w*2.6,w,g);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.2,.012,.008),vec3(.012,.0006,.0005),smoothstep(w,w*.35,g)),b);sg=max(sg,b);}}}').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.38,sg*.8);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-sg*.8;'); };
       limpio.onBeforeCompile = s => { lava(s); mancha(s); };
       const corta = s => { s.uniforms.uCorte = this.uCorte; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aZona;varying vec4 vZona;\nvoid main() {vZona=aZona;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec4 uCorte;varying vec4 vZona;\nvoid main() {if(any(greaterThan(vZona*uCorte,vec4(.5))))discard;'); };
       o.userData.limpio = limpio; o.material.onBeforeCompile = s => { lava(s); mancha(s); corta(s); }; const md = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); md.onBeforeCompile = corta; o.customDepthMaterial = md; this.mats.push(o.material, limpio);
@@ -51,6 +53,9 @@ export class Actor {
       if (t) { const v = t.values, n = v.length / 3, z0 = v[2], fin = v[v.length - 1] - z0; for (let i = 0; i < n; i++) { const k = i * 3 + 2; if (c.name === ficha.rueda) v[k] = z0; else if (golpea.has(c.name)) v[k] = z0 + (v[k] - z0) * .55; else if (!ficha.muere.includes(c.name)) v[k] -= fin * i / (n - 1); } }
       this.ac[c.name] = this.mix.clipAction(c);
     }
+    // la hoja en el instante en que pega cada golpe, con los pies en el origen y mirando a +z: de ahí sale cuánto hay que corregir
+    this.cuerpo = creaCuerpo(this); this.lomo = ['Spine', 'Spine1', 'Spine2'].map(n => Object.values(this.hueso).find(b => b.name.endsWith(n))); this.tino = { k: [0, 0, 0], w: 0 }; this.filo = {}; this.g.position.set(0, 0, 0); this.g.rotation.y = 0;
+    for (const [n, [c, , pega]] of [...Object.entries(ficha.golpes), ['para', [ficha.bloqueo, 0, 0]]]) { const a = this.ac[c]; a.reset().play(); a.time = pega; this.mix.update(0); this.g.updateMatrixWorld(true); this.filo[n] = [this.arma.localToWorld(new T.Vector3(...ficha.base)), this.arma.localToWorld(new T.Vector3(...ficha.punta)), this.lomo[1].getWorldPosition(new T.Vector3())]; a.stop(); }
     this.x = 0; this.giro = null; this.vuelta = null; this.v = [new T.Vector3(), new T.Vector3()]; this.brasa = 1; this.toca(ficha.idle, { loop: true, fade: 0 });
   }
   toca(n, { t = 0, vel = 1, loop = false, fade = .16, sigue = false } = {}) {
@@ -67,16 +72,33 @@ export class Actor {
     else if (e.tipo === 'corte') { this.vuelta = null; this.act.time = f.golpes[e.golpe][2]; this.act.timeScale = .62 / (G[e.golpe].paso + G[e.golpe].recup); }
     else if (e.tipo === 'patea') { const [c, ini, pega] = f.patada; this.toca(c, { t: ini, vel: (pega - ini) / P.contacto, fade: .05 }); this.frena = [P.contacto, .55 / (P.total - P.contacto)]; }
     else if (e.tipo === 'rodar') this.toca(f.rueda, { t: .2, vel: 1.55 / .9, fade: .08 });
-    else if (e.tipo === 'impacto') { const [c, v] = f.dano[e.golpe]; this.toca(c, { vel: v, fade: .05 }); }
+    else if (e.tipo === 'impacto') { const [c, v] = f.dano[e.golpe] || f.dano.alto; /* el molinete que solo hiere */ this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'patada') { const [c, v] = f.dano.medio; this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'bloqueo') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; }
     else if (e.tipo === 'vencido') { const [c] = f.vencido; this.toca(c, { t: .05, vel: .8, fade: .1 }); }
     else if (e.tipo === 'muerte' || (e.tipo === 'remate' && e.corte !== 'cabeza')) this.toca(f.muere[0], { vel: 1.15, fade: .08 });
     else if (e.tipo === 'decapita' || e.tipo === 'remate') { this.toca(f.muere[1], { vel: 1, fade: .1 }); }
   }
+  // corrige el cuerpo para que la hoja pase por el blanco justo cuando la regla dice que pega
+  apunta(golpe, dir, [c, d, hueco], lejos) {
+    const y = dir * (Math.PI / 2 - .2), [a, b, e] = this.filo[golpe].map((p, i) => PQ[i].copy(p).applyAxisAngle(ARRIBA, y).setX(PQ[i].x + this.x)); e.x = (e.x - this.x) * dir; this.tino.k = apunta(a, b, this.x, dir, e, c, d, hueco, lejos - .7); this.tino.dir = dir;
+  }
+  endereza() { if (this.recto) { this.lomo.forEach((h, i) => h.quaternion.copy(this.recto[i])); this.recto = null; } } // el mezclador no reescribe un hueso que no cambia: sin esto la inclinación se acumula
+  // en el instante del golpe se busca sobre la pose real, no sobre la prevista
+  clava(dir, [c, d, hueco], lejos) {
+    const T0 = this.tino, prueba = k => { this.endereza(); this.g.position.x = this.x; this.g.rotation.y = this.giro ?? 0; T0.k = k; this.tuerce(true); this.arma.localToWorld(this.v[0].set(...this.f.base)); this.arma.localToWorld(this.v[1].set(...this.f.punta)); return cruce(this.v[0], this.v[1], c, d); };
+    T0.w = 1; T0.dir = dir; const k = busca(prueba, [...T0.k], hueco, lejos - .7); T0.falta = prueba(k)[2]; this.g.updateMatrixWorld(true);
+  }
+  tuerce(solo) { // aplica la corrección a la pose ya animada: los pies avanzan y giran, la cintura inclina
+    const { k: [g, i, s], w, dir } = this.tino; if (w < .004) return; const th = -dir * g * w; this.g.position.x += dir * s * w; this.g.rotation.y += th; if (solo) this.lomo[0].updateWorldMatrix(true, false); else this.g.updateMatrixWorld(true);
+    this.recto = this.lomo.map(h => h.quaternion.clone()); EJE.set(0, 0, dir).applyAxisAngle(ARRIBA, th); GIRO.setFromAxisAngle(EJE, i * w / 3); for (const h of this.lomo) { h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); if (solo) h.updateWorldMatrix(false, false); else h.updateMatrixWorld(true); } if (solo) this.arma.updateWorldMatrix(true, false);
+  }
+  // tajo en la piel: el plano que barre la hoja, guardado en la pose de reposo para que se mueva con el cuerpo
+  marca(p, n, hueso, r = .13) { const o = this.mallas.find(m => m.skeleton.bones.includes(hueso)), sk = o.skeleton, M = MM.copy(sk.boneInverses[sk.bones.indexOf(hueso)]).invert().multiply(hueso.matrixWorld.clone().invert()), i = this.nt++ % 3, c = p.clone().applyMatrix4(M).divideScalar(this.H); this.uTajo.value[i].set(c.x, c.y, c.z, r / this.H / this.f.escala); this.uPlano.value[i].copy(n).transformDirection(M); }
+  rebota() { this.act.timeScale = -Math.abs(this.act.timeScale) * 1.6 - .5; this.frena = [.11, .35]; } // el acero devuelve la hoja por donde vino
   // una vuelta entera sobre sí mismo que acaba justo cuando el filo llega al cuello
   pirueta() { return this.vuelta === null ? 0 : -2 * Math.PI * (1 - Math.min(1, this.vuelta) ** 1.7); }
-  paso(dt, L) {
+  paso(dt, L, D, LD) {
     const f = this.f; if (this.vuelta !== null) this.vuelta += dt / this.dura;
     if (L?.estado === 'vencido') { const [, a, b] = f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
@@ -85,7 +107,9 @@ export class Actor {
       if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) this.toca(f.bloqueo, { loop: true, fade: .09 }); else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
       this.x += (L.x - this.x) * (1 - Math.exp(-dt * (L.estado === 'golpeado' ? 14 : 30))); const d = L.estado === 'rodar' ? L.dirRodar : L.dir, meta = d * (Math.PI / 2 - (L.muerto ? 0 : .2)); this.giro = this.giro === null ? meta : this.giro + (meta - this.giro) * (1 - Math.exp(-dt * 13));
     }
-    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.mix.update(dt); this.g.updateMatrixWorld(true);
+    const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos < 1.9 && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
+    else if (!(L && L.estado === 'paso')) T0.w *= Math.exp(-dt * (L?.estado === 'recup' ? 7 : 12));
+    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce();
     this.arma.localToWorld(this.v[0].set(...f.base)); this.arma.localToWorld(this.v[1].set(...f.punta));
     for (const m of this.brillan) m.emissiveIntensity = 2.6 * this.brasa; this.uBrasa.value = this.brasa;
     for (const t of this.trozos) t.paso(dt);
@@ -113,5 +137,5 @@ export class Actor {
   }
   // maza: la cabeza no sale volando, desaparece en trozos
   revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); return p; }
-  entero() { this.uCorte.value.set(0, 0, 0, 0); for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = 0; this.brasa = 1; }
+  entero() { this.capa?.ata(); this.uCorte.value.set(0, 0, 0, 0); for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = 0; this.brasa = 1; }
 }

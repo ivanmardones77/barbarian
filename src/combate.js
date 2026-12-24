@@ -10,6 +10,7 @@ export const GOLPES = {
 export const PATADA = { contacto: .12, total: .34, alcance: 1.25, empuje: .85 };
 export const RODAR = { total: .9, vel: 2.1 };
 export const LIMITE = 3.4, ALCANCE = [.75, 1.65], CUELLO = [1.05, 1.35], TAJO = [1, 1.5];
+export const CHOCAN = .07; // si al rival le falta menos que esto para pegar, los aceros se encuentran a medio camino
 const JUNTOS = .8, ANDAR = 2.1, ATURDIDO = .3, ROTO = .45, MEMORIA = .15;
 export const REMATE = 4.5, CORTES = { alto: 'cabeza', giro: 'cabeza', medio: 'torso', bajo: 'pierna' };
 const limita = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,6 +48,7 @@ export class Combate {
     const g = A.golpe, d = this.dist; this.di('corte', A, { golpe: g });
     if (D.vencido && !D.muerto && d <= ALCANCE[1]) { D.decapitado = CORTES[g] === 'cabeza'; return this.acaba(D, A, 'remate', { golpe: g, corte: CORTES[g] }); }
     if (D.muerto || D.estado === 'rodar' || (D.agachado && (g === 'alto' || g === 'giro')) || d < ALCANCE[0] || d > ALCANCE[1] || Math.sign(D.x - A.x) !== A.dir) return;
+    if (D.estado === 'anuncio' && GOLPES[D.golpe].anuncio - D.t < CHOCAN && (g === 'bajo') === (D.golpe === 'bajo')) { for (const L of [A, D]) { L.estado = 'golpeado'; L.t = 0; L.buffer = null; } this.empuja(D, A, .15); this.empuja(A, D, .15); this.di('choque', D, { golpe: g, suyo: D.golpe }); A.golpe = D.golpe = null; return; }
     if (D.bloqueando && g !== 'bajo') { this.empuja(D, A, .18); this.di('bloqueo', D, { golpe: g }); return; }
     if (alCuello(A, D)) { D.decapitado = true; return this.acaba(D, A, 'decapita', { golpe: g }); }
     this.hiere(D, A, GOLPES[g].dano, g);
