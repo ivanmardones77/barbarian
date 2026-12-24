@@ -6,9 +6,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 // salpicaduras de Ivan (herramientas/sangre.py): celda de la hoja por tipo de corte, y dónde nace la sangre en cada una
 const rango = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const CELDA = { alto: rango(0, 4), medio: [5, 6, 8, 9], tripa: [7], bajo: rango(10, 12), giro: rango(13, 17), cuello: rango(18, 20), roto: rango(21, 29), suelo: [21, 22, 24, 25, 27, 28, ...rango(30, 33)], lente: rango(34, 38) };
+export const CELDA = { alto: rango(0, 4), medio: [5, 6, 8, 9], tripa: [7], bajo: rango(10, 12), giro: rango(13, 17), cuello: rango(18, 20), roto: rango(21, 29), suelo: [21, 22, 24, 25, 27, 28, ...rango(30, 33)], lente: rango(34, 38) };
 const NACE = [[.05, .5], [.05, .5], [.12, .5], [.04, .5], [.03, .55], [.2, .2], [.2, .18], [.2, .15], [.62, .15], [.47, .15], [.2, .85], [.55, .88], [.1, .85], [.3, .5], [.06, .88], [.06, .94], [.5, .5], [.18, .88], [.52, .94], [.45, .95], [.5, .57], ...Array(18).fill([.5, .5])];
-const ultima = {}, elige = tipo => { const l = CELDA[tipo]; let i; do i = l[Math.random() * l.length | 0]; while (i === ultima[tipo]); return ultima[tipo] = i; }; // nunca la misma dos veces seguidas
+const ultima = {}; export const elige = tipo => { const l = CELDA[tipo]; let i; do i = l[Math.random() * l.length | 0]; while (l.length > 1 && i === ultima[tipo]); return ultima[tipo] = i; }; // nunca la misma dos veces seguidas
 
 export function creaEfectos(scene, sangre, foso) {
   const uT = { value: 0 };

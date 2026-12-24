@@ -79,8 +79,11 @@ O={m.n:m.fin() for m in(suelo,piedra,fondo,hierro,negro) if len(m.bm.verts)}
 # piezas sueltas hechas con TRELLIS y aligeradas (arte/piezas): se posan en el suelo y se hornean con lo demas
 def pieza(n,color,x,z,giro,esc,y=0,cae=0):
     bpy.ops.import_scene.gltf(filepath=f'{BASE}arte/piezas/{n}.glb'); o=next(o for o in bpy.context.selected_objects if o.type=='MESH'); M=Matrix.Rotation(math.radians(giro),4,'Z')@Matrix.Rotation(math.radians(cae),4,'X')@Matrix.Scale(esc,4)@o.matrix_world
-    o.parent=None; o.data.transform(M); o.matrix_world=Matrix(); o.data.transform(Matrix.Translation(V(x,y,z)-Vec((0,0,min(v.co.z for v in o.data.vertices))))); o.data.materials.clear(); o.data.materials.append(mat(n,color,.6)); o.name=n; O[n]=o
+    o.parent=None; o.data.transform(M); o.matrix_world=Matrix(); o.data.transform(Matrix.Translation(V(x,y,z)-Vec((0,0,min(v.co.z for v in o.data.vertices))))); o.data.materials.clear(); o.data.materials.append(mat(n,color,.6))
+    if n in O: bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); O[n].select_set(True); bpy.context.view_layer.objects.active=O[n]; bpy.ops.object.join()   # repetida: misma malla y mismo material, una sola llamada
+    else: o.name=n; O[n]=o
 pieza('campana',(.12,.14,.1),2.95,-2.95,140,1.5,y=-.03,cae=-5)
+for s in(-1,1): pieza('gargola',(.13,.14,.12),s*4.95,-3.8,s*-24,1.3,y=.84)
 for o in O.values():
     if 'tono' not in o.data.attributes: o.data.attributes.new('tono','FLOAT','POINT').data.foreach_set('value',np.ones(len(o.data.vertices),'f4'))
     bpy.context.view_layer.objects.active=o
