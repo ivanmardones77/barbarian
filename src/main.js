@@ -1,5 +1,6 @@
 import { blanco, clava, cruce } from './choque.js';
-import { MOVIL, MINIMO, aguanta, pesa, textura, sueltaImagenes } from './movil.js';
+import { creaRitmo } from './ritmo.js';
+import { MOVIL, MINIMO, ligero, aguanta, pesa, textura, sueltaImagenes } from './movil.js';
 import * as T from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { Combate, IA, GOLPES, PATADA, VIDA, DESVIO, ABIERTO, CONTRA, ALCANCE, alCuello, llega } from './combate.js';
@@ -11,12 +12,12 @@ import { audio } from './audio.js';
 import { avance, listo, falla, respira, baja, barre } from './carga.js';
 
 const $ = i => document.getElementById(i), cl = document.body.classList, lerp = T.MathUtils.lerp, NUM = ['I', 'II', 'III'];
-const error = m => { $('err').textContent = 'Error: ' + m; if (cl.contains('cargando')) falla(); };
+const error = m => { $('err').textContent = 'Error: ' + m; if (!/memory|allocation/i.test(m)) aguanta(); /* un corte de red no es falta de memoria */ if (cl.contains('cargando')) falla(); };
 addEventListener('error', e => error(e.message)); addEventListener('unhandledrejection', e => error(e.reason?.message || e.reason));
 const r = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false }); document.body.prepend(r.domElement);
 r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.info.autoReset = true;
 const scene = new T.Scene(); scene.background = new T.Color(0x020203); scene.fog = new T.FogExp2(0x0b0a0d, .03);
-const cam = new T.PerspectiveCamera(32, 1, .1, 90), post = creaPost(r), U = post.u; if (MOVIL) post.calidad = MINIMO ? 0 : 1;
+const cam = new T.PerspectiveCamera(32, 1, .1, 90), post = creaPost(r), U = post.u; LIGERO = MINIMO || ligero.activo; post.calidad = LIGERO ? 0 : MOVIL ? 1 : 2;
 const RIVALES = ['orco', 'verdugo', 'veterano', 'duelista'], PRIMERO = Math.max(0, RIVALES.indexOf(new URLSearchParams(location.search).get('rival'))), LUGAR = new URLSearchParams(location.search).get('lugar') === 'puente' ? 3 : null; // orden de la escalera; ?rival=verdugo empieza en él
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
 let fila = Promise.resolve(); const trae = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; }; // en el móvil, un modelo cada vez
@@ -26,9 +27,25 @@ let base = 5.9, px = 1;
 function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en vertical
   const w = innerWidth, h = innerHeight; if (!w || !h) return; cam.aspect = w / h; const t = Math.tan(T.MathUtils.degToRad(16)); base = Math.max(Math.min(3 / (t * cam.aspect), 2.1 / t), 4.2);
   const k = w < h && cl.contains('tactil') ? T.MathUtils.clamp((w / h - .43) * 1.3, 0, .17) : 0; if (k) cam.setViewOffset(w, h, 0, Math.round(h * k), w, h); else cam.clearViewOffset(); // en vertical sube la imagen lo justo para que los botones no tapen los pies
-  r.setPixelRatio(Math.min(devicePixelRatio, [1, 1.25, 2][post.calidad]) * px); r.setSize(w, h, false); const v = r.getDrawingBufferSize(new T.Vector2()); post.mide(v.x, v.y); cam.updateProjectionMatrix();
+  r.setPixelRatio(Math.min(devicePixelRatio, [MOVIL ? 1.15 : 1, 1.25, 2][post.calidad]) * px); r.setSize(w, h, false); const v = r.getDrawingBufferSize(new T.Vector2()); post.mide(v.x, v.y); cam.updateProjectionMatrix();
 }
 addEventListener('resize', encuadre);
+// 2 entera · 1 sin reflejo del suelo · 0 ligera: además sin oclusión, con suavizado barato y solo con la sombra de la luna; si ni así llega, a .8 de tamaño. Las sombras se apagan con datos: quitar castShadow recompila todo y congela el juego unos cuatro segundos
+function calidad(n, escala = 1) {
+  post.calidad = n; px = escala; A.fuegos.forEach((l, i) => Object.assign(l.shadow, { autoUpdate: !MOVIL && n > i, needsUpdate: n > 0, intensity: +(MOVIL ? n > 0 : n > i) })); peina(); encuadre(); pintaLig();
+}
+// sin la sombra de los braseros parecían flotar: una mancha bajo cada uno, que no cuesta nada
+const manchas = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(2.3, 1.35), new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));gl_FragColor=vec4(0.,0.,0.,a*a*(3.-2.*a)*.95);}' })); m.rotation.x = -Math.PI / 2; m.position.y = .012; m.renderOrder = 1; m.layers.set(1); m.visible = false; scene.add(m); return m; });
+const peina = () => scene.traverse(o => { if (/^tira/.test(o.material?.name)) o.castShadow = post.calidad > 0; }); // el pelo es un tercio de los triángulos y su sombra casi no se ve
+const afloja = fps => { if (post.calidad) { if (post.calidad === 1) ligero.pon(String(Date.now())); calidad(post.calidad - 1); } else if (px > .8 && fps < 27) calidad(0, .8); };
+const pintaLig = () => { $('ligero').textContent = 'Modo ligero: ' + (post.calidad ? 'no' : ligero.puesto ? 'sí (automático)' : 'sí'); };
+// lo que tarda de verdad un cuadro, esperando a que la gráfica acabe; el mejor de varios, que al arrancar va dormida
+function tantea() { const gl = r.getContext(), p = new Uint8Array(4), t0 = performance.now(); let ms = 1e9; for (let i = 0; i < 12 && performance.now() - t0 < 500; i++) { const a = performance.now(); cuadro(0); r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); ms = Math.min(ms, performance.now() - a); } return ms; }
+// sin imagen no se puede seguir, y en el móvil las texturas ya se soltaron: se recarga desde lo guardado y se vuelve al mismo rival
+let perdido = false; r.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); perdido = true; if (MOVIL && ligero.auto && !ligero.activo) ligero.pon(String(Date.now())); aguanta(); audio.mudo(true); cl.add('pausa', 'perdida');
+  $('pausa').innerHTML = '<h2>Se ha perdido la imagen</h2><p>El equipo ha necesitado la memoria. Sigues contra el mismo rival.</p><button class="btn">Volver</button>'; $('pausa').onclick = () => location.replace('?rival=' + RIVALES[piso]);
+});
 
 // ---- entrada ----
 const tec = {}, toque = { mover: 0, bloqueo: false, agachar: false }; let pulso = null;
@@ -38,8 +55,9 @@ addEventListener('keydown', e => { if (e.target.closest?.('a')) return; /* Intro
   if (k === 'p' || k === 'escape') pausa(!cl.contains('pausa')); if (k === 'enter' || (k === ' ' && fase !== 'lucha')) { e.preventDefault(); if (fase === 'titulo' || fase === 'fin') empieza(); else if (fase === 'entrada' || (fase === 'ko' && tf > 2.6 && k === 'enter')) tf = 99; } }); // el KO se salta pasado el remate y solo con Enter: Espacio es el bloqueo
 addEventListener('keyup', e => tec[e.key.toLowerCase()] = false); addEventListener('blur', () => { for (const k in tec) tec[k] = false; Object.assign(toque, { mover: 0, bloqueo: false, agachar: false }); });
 document.addEventListener('visibilitychange', () => { audio.duerme(document.hidden); if (document.hidden && fase === 'lucha') pausa(true); });
-const pausa = p => { if (p && !cl.contains('jugando')) return; cl.toggle('pausa', p); audio.mudo(p); if (!p) pulso = null; /* lo pulsado en pausa no cuenta */ }; $('pausa').onclick = () => pausa(false); $('parar').onclick = () => pausa(true);
+const pausa = p => { if (perdido) return; if (p && !cl.contains('jugando')) return; cl.toggle('pausa', p); audio.mudo(p); if (!p) pulso = null; /* lo pulsado en pausa no cuenta */ }; $('pausa').onclick = () => pausa(false); $('parar').onclick = () => pausa(true);
 $('ayuda').innerHTML = $('teclas').innerHTML; const pintaSon = () => { $('sonido').textContent = 'Sonido: ' + (audio.callado ? 'no' : 'sí'); }; pintaSon(); $('sonido').onclick = e => { e.stopPropagation(); audio.calla(!audio.callado); pintaSon(); };
+$('ligero').onclick = e => { e.stopPropagation(); const v = post.calidad > 0; ligero.pon(v ? 'si' : 'no'); calidad(v ? 0 : MOVIL ? 1 : 2); };
 const alTacto = () => { if (!cl.contains('tactil')) { cl.add('tactil'); encuadre(); } }; if (matchMedia('(pointer:coarse)').matches) cl.add('tactil');
 addEventListener('pointerdown', e => { audio.inicia(); if (e.pointerType === 'touch' && fase !== 'titulo') alTacto(); if ((fase === 'entrada' && tf > .4) || (fase === 'ko' && tf > 2.6 && !e.target.closest?.('#tactil'))) tf = 99; }); // el KO, pasado el remate y no desde los botones de lucha
 for (const b of document.querySelectorAll('#tactil button')) { const { m, h, g } = b.dataset, pon = v => { b.classList.toggle('on', v); if (m) toque.mover = v ? +m : toque.mover === +m ? 0 : toque.mover; if (h) toque[h] = v; }; b.addEventListener('pointerdown', e => { e.preventDefault(); pon(true); if (g || h === 'bloqueo') pide(g || 'desvio'); navigator.vibrate?.(8); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => pon(false)); }
@@ -64,7 +82,7 @@ function lleva(n, callando) { // cambia de escenario: geometría, luces, niebla 
 function sube(n) { // el rival que toca sale a escena y los demás se retiran con sus pedazos
   piso = n; rivales.forEach((a, i) => { a.entero(); a.uSangre.value = a.uFilo.value = 0; a.g.visible = i === n; estelas[i + 1].paso(a.v[0], a.v[1], false, 9); }); act[1] = rivales[n]; est[1] = estelas[n + 1]; lleva(sitio(n)); document.querySelectorAll('.nom')[1].textContent = act[1].f.nombre;
 }
-function empieza() { if (!['titulo', 'fin'].includes(fase)) return; if (fase === 'fin' && !ganador) { const n = (piso + 1) % RIVALES.length; if (!rivales[n]) { if (!$('otra').disabled) acerca(); return; } sube(n); } gana = [0, 0]; asalto = 0; X.limpia(); c = new Combate(); coloca(-XL - 1.1, XL + 1.1); act.forEach(a => a.uSangre.value = a.uFilo.value = 0); act[0].giro = Math.PI / 2; act[1].giro = -Math.PI / 2; cl.remove('titulo', 'fin'); U.uMuerte.value = 0; pintaVict(); pintaVida(); va('entrada'); audio.animo(.35); audio.suena('cadena', .8, { x: -3 }); }
+function empieza() { if (!['titulo', 'fin'].includes(fase) || (fase === 'fin' && tf < 1.2)) return; /* el último golpe no salta el resultado */ if (fase === 'fin' && !ganador) { const n = (piso + 1) % RIVALES.length; if (!rivales[n]) { if (!$('otra').disabled) acerca(); return; } sube(n); } gana = [0, 0]; asalto = 0; X.limpia(); c = new Combate(); coloca(-XL - 1.1, XL + 1.1); act.forEach(a => a.uSangre.value = a.uFilo.value = 0); act[0].giro = Math.PI / 2; act[1].giro = -Math.PI / 2; cl.remove('titulo', 'fin'); U.uMuerte.value = 0; pintaVict(); pintaVida(); va('entrada'); audio.animo(.35); audio.suena('cadena', .8, { x: -3 }); }
 function nuevoAsalto() { c = new Combate(gana.map(n => n === 1)); const memo = asalto && ia.memo; ia = new IA(Math.min(2, asalto + piso), Math.random, act[1].f.perfil); if (memo) ia.memo = memo; /* lo que aprendió de ti le dura todo el combate */ coloca(-1.6, 1.6); $('asalto').textContent = NUM[asalto]; pintaVida(); cl.add('jugando'); U.uMuerte.value = 0; va('listos'); audio.animo(.4 + asalto * .2); }
 
 // pone la hoja donde toca en el instante del golpe y dice dónde muerde: punto, plano del tajo y hueso
@@ -143,7 +161,7 @@ function guion(dt) {
 }
 
 // ---- bucle ----
-let antes = performance.now(), cuenta = { n: 0, s: 0, malo: 0 }, datos = {}, resto = 0;
+let antes = performance.now(), ritmo = creaRitmo(), turnoSombra = 0, datos = {}, resto = 0;
 function cuadro(dr) {
   if (cl.contains('pausa')) dr = 0; t += dr; if (fase !== 'ko') lento = 1; if (freno > 0) { freno -= dr; if (fase === 'lucha') lento = .3; }
   { const antes = tajo; tajo = null; if (fase === 'lucha') for (const i of [0, 1]) { const A = c.L[i], D = c.L[1 - i]; if (A.estado === 'anuncio' && GOLPES[A.golpe].anuncio - A.t < (i && !D.vencido && D.estado !== 'abierto' ? .03 : .1) && (alCuello(A, D) || (((D.vencido && !D.muerto) || (D.estado === 'abierto' && D.vida <= CONTRA)) && c.dist < ALCANCE[1]))) { tajo = [act[i], act[1 - i]]; lento = .13; } } if (tajo && !antes) { audio.lento(true); audio.suena('bombo', .9); audio.suena('bombo', .6, { en: .28 }); } else if (antes && !tajo && fase === 'lucha' && !c.L.some(l => l.vencido)) audio.lento(false); }
@@ -156,12 +174,15 @@ function cuadro(dr) {
   const cerca = fase === 'entrada' ? (tf < 2.7 ? 0 : 1) : fase === 'titulo' ? 0 : fase === 'fin' ? ganador : -1; // luz de retrato en los planos cortos
   foco.intensity = lerp(foco.intensity, cerca < 0 ? 0 : 26, 1 - Math.exp(-dr * 9)); if (cerca >= 0) foco.position.set(act[cerca].x + (cerca ? -1.5 : 1.5), 2.35, 1.5);
   A.paso(t, dr); X.paso(t, dt); camara(dr); { const f = A.frente, d = 2.6, al = 2 * d * Math.tan(T.MathUtils.degToRad(cam.fov / 2)), an = al * cam.aspect * 1.12; f.visible = cam.aspect > 1.2 && ['lucha', 'listos', 'ko'].includes(fase) && !(fase === 'ko' && tf < 2.5); f.scale.set(an, an * 220 / 1536, 1); f.position.set(-cam.position.x * .1, -al / 2 + an * .022, -d); } U.uT.value = t; U.uGolpe.value *= Math.exp(-dr * 9); U.uFlash.value.multiplyScalar(Math.exp(-dr * 16)); U.uLente.value.x *= Math.exp(-dr * (fase === 'ko' ? .35 : 1.6)); U.uNegro.value = Math.max(0, U.uNegro.value - dr * .9); A.uni.uAnimo.value = Math.max(A.uni.uAnimo.value, fase === 'ko' ? 1 : fase === 'lucha' ? .12 : .05);
+  manchas.forEach((m, i) => { m.visible = !post.calidad; if (m.visible) { act[i].pecho.getWorldPosition(HP); m.position.x = HP.x; m.position.z = HP.z; } });
+  if (fase === 'titulo') return; // la portada lo tapa todo
+  if (MOVIL && post.calidad) { turnoSombra ^= 1; A.fuegos[turnoSombra].shadow.needsUpdate = true; } // en el móvil cada brasero refresca su sombra un cuadro sí y otro no
   datos = post.dibuja(scene, cam, A.uni);
 }
 let brillo, destello, onda, foco, luz = 0;
 function bucle(ahora) {
-  requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas) return; cuadro(dr);
-  if (real < .5 && !document.hidden && !$('otra').disabled) { /* construir al siguiente rival no cuenta como equipo lento */ cuenta.n++; cuenta.s += real; if (cuenta.s > 2) { const f = cuenta.n / cuenta.s; datos.fps = f; cuenta.malo = f < 48 ? cuenta.malo + 1 : 0; cuenta.n = cuenta.s = 0; if (cuenta.malo >= 2 && post.calidad) { post.calidad--; A.fuegos[1].castShadow = false; if (!post.calidad) { px = .8; A.fuegos[0].castShadow = false; } cuenta.malo = 0; encuadre(); } } } // si el equipo no llega, baja reflejos y sombras solo
+  if (perdido) return; requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas) return; cuadro(dr);
+  if (ligero.auto && ['entrada', 'listos', 'lucha'].includes(fase) && !cl.contains('pausa') && !document.hidden) { const f = ritmo(real, post.calidad ? 48 : 27); if (f) afloja(f); }
 }
 // ---- carga por pisos: lo común y el primer rival antes de jugar; cada rival siguiente baja durante la pelea y se construye con la victoria en pantalla ----
 const PAQ = window.PAQUETES, CREA = [null, creaCripta, creaTrono, creaPuente], sitio = n => LUGAR ?? FICHAS[RIVALES[n]].lugar, llegan = [], bajado = [], hechos = []; let alBajar = () => {}, taller, cub, cc, pm;
@@ -172,7 +193,7 @@ const compila = () => { r.setRenderTarget(cub); const p = r.compileAsync(scene, 
 const viste = (raiz, i) => raiz.traverse(o => { for (const m of [o.material].flat()) if (m?.isMeshStandardMaterial) { m.envMap = reflejos[i]; m.envMapIntensity = m.metalness > .5 ? 1.5 : m.vertexColors ? .25 : 1.6; } });
 function refleja(i) { // la luz del propio escenario se refleja en pieles y metales: se fotografía vacío y se vuelve al que estaba
   const era = lugares.indexOf(A), luces = [brillo.intensity, foco.intensity], tapa = scene.children.filter(o => o.visible && !o.isLight && !lugares.some(l => l.g === o)); tapa.forEach(o => o.visible = false); brillo.intensity = foco.intensity = 0;
-  lleva(i, true); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; tapa.forEach(o => o.visible = true); [brillo.intensity, foco.intensity] = luces; lleva(era, true);
+  lleva(i, true); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; A.fuegos.forEach(l => { l.shadow.needsUpdate = true; }); cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; tapa.forEach(o => o.visible = true); [brillo.intensity, foco.intensity] = luces; lleva(era, true);
 }
 function encarna(nombre, g, tela) {
   const a = new Actor(FICHAS[nombre], g, scene, tela); for (const m of a.mats) { m.envMap = reflejos[lugares.indexOf(A)]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; if (/^tira/.test(m.name)) { m.roughness = .92; m.envMapIntensity = .3; } /* pelo y pelaje: brillaban como virutas de metal */ } return a;
@@ -181,15 +202,21 @@ const abierto = q => { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.
 async function construye(n) {
   const q = sitio(n), F = FICHAS[RIVALES[n]], [R] = await Promise.all([n + 1, q + 1].map(paquete));
   const [g, l, tela] = await Promise.all([carga.glb(F.glb), lugares[q] || CREA[q](scene, carga, taller), F.capa && carga.tex('puente/capa.webp', true)]);
-  if (!lugares[q]) { lugares[q] = l; const era = lugares.indexOf(A); lleva(q, true); const p = compila(); lleva(era, true); await p; refleja(q); viste(l.g, q); if (MOVIL) sueltaImagenes(r, l.g); }
+  if (!lugares[q]) { lugares[q] = l; const era = lugares.indexOf(A); lleva(q, true); const p = compila(); lleva(era, true); await p; if (!reflejos[q]) refleja(q); viste(l.g, q); if (MOVIL) sueltaImagenes(r, l.g); }
   const a = encarna(RIVALES[n], g, tela); a.g.visible = false; suelta(R); return a;
 }
-const apunta = (n, a) => { rivales[n] = a; estelas[n + 1] = creaEstela(scene, a.f.estela); };
+const apunta = (n, a) => { rivales[n] = a; estelas[n + 1] ??= creaEstela(scene, a.f.estela); };
+// el móvil no guarda toda la escalera: los rivales ya vencidos y su escenario se sueltan, y si vuelven a tocar se montan otra vez desde lo bajado
+const deQue = (raiz, S = new Set()) => { raiz.traverse(o => { if (o.geometry) S.add(o.geometry); if (o.isSkinnedMesh) S.add(o.skeleton); for (const m of [o.material, o.customDepthMaterial, o.userData.limpio].flat()) if (m) { S.add(m); for (const x of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u.value)]) if (x?.isTexture) S.add(x); } }); return S; };
+function olvida(n) {
+  const q = sitio(n), g = [rivales[n].g]; rivales[n].entero(); delete rivales[n]; hechos[n] = llegan[n + 1] = null; if (q && lugares[q] !== A) { g.push(lugares[q].g); delete lugares[q]; llegan[q + 1] = null; }
+  g.forEach(x => x.removeFromParent()); const queda = deQue(scene); [...reflejos, ...Object.values(taller.tx)].forEach(x => queda.add(x)); for (const x of g) for (const y of deQue(x)) if (!queda.has(y)) y.dispose();
+}
 const forja = n => hechos[n] ??= (async () => {
-  await paquete(n + 1); pesa('1'); await respira(); const a = await construye(n), era = lugares.indexOf(A), otro = act[1];
+  await paquete(n + 1); pesa('1'); if (MOVIL) rivales.forEach((_, i) => { if (i !== n && i !== piso) olvida(i); }); await respira(); const a = await construye(n), era = lugares.indexOf(A), otro = act[1];
   // se le ve entero y abierto en su escenario sin que llegue a la pantalla: si no, su entrada y su primer remate se congelaban
   const ensaya = f => { lleva(sitio(n), true); act[1] = a; a.g.visible = true; otro.g.visible = false; a.g.position.x = act[0].x; abierto(a); f(); a.entero(); a.g.visible = false; otro.g.visible = true; act[1] = otro; lleva(era, true); };
-  let p; ensaya(() => { p = compila(); }); await p; await respira(); ensaya(() => cuadro(0)); cuadro(0); if (MOVIL) sueltaImagenes(r, a.g); apunta(n, a); pesa(''); adelanta(n);
+  let p; ensaya(() => { p = compila(); }); await p; await respira(); ensaya(() => cuadro(0)); cuadro(0); if (MOVIL) sueltaImagenes(r, a.g); apunta(n, a); peina(); pesa(''); adelanta(n);
 })().catch(e => { hechos[n] = null; pesa(''); throw e; });
 const adelanta = n => { if (n + 1 < RIVALES.length) paquete(n + 2).catch(() => {}); }; // si falla, se reintenta al hacer falta
 async function acerca() { // con la victoria en pantalla; en mitad de la pelea daría tirones
@@ -206,11 +233,12 @@ async function acerca() { // con la victoria en pantalla; en mitad de la pelea d
   cub = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }); cc = new T.CubeCamera(.1, 60, cub); cc.position.set(0, 1.35, .4); cc.children.forEach(k => k.layers.enable(1)); pm = new T.PMREMGenerator(r); await compila(); refleja(0); viste(scene, 0);
   avance(.9, 'Repartiendo el acero'); await respira();
   act = [encarna('barbaro', g0)]; estelas = [creaEstela(scene, act[0].f.estela)]; act[1] = await construye(PRIMERO); act[1].g.visible = true; apunta(PRIMERO, act[1]); est = [estelas[0], estelas[PRIMERO + 1]];
-  A.fuegos.forEach(l => l.castShadow = true); scene.add(cam, orilla); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
+  if (!LIGERO) A.fuegos.forEach(l => { l.castShadow = true; }); calidad(post.calidad); scene.add(cam, orilla); cam.add(A.frente); coloca(-.95, 1.25); act[0].giro = Math.PI / 2 - .55; act[1].giro = -Math.PI / 2 + .35;
   // la carne se compila aquí: si no, el primer remate se congelaba más de un segundo
   avance(.94, 'Afilando las espadas'); await respira();
   await compila(); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); act.forEach(abierto); X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(); avance(.99); await respira(); cuadro(0); for (const i of lugares.keys()) if (lugares[i]) { lleva(i); cuadro(0); } act.forEach(a => a.entero()); sube(piso); X.limpia();
   if (MOVIL) sueltaImagenes(r, scene); await suena; suelta(R0);
+  if (ligero.auto) for (let i = 0; i < 3; i++) { await respira(); const ms = tantea(); if (ms < 20) break; afloja(1000 / ms); } // antes de pelear ya se sabe si el equipo llega
   await listo(); if (MOVIL) setTimeout(aguanta, 15000); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true }); adelanta(PRIMERO);
   window.__b = { audio, forja, rivales, lugares, PAQ, get piso() { return piso; }, get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();

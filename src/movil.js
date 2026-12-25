@@ -1,9 +1,14 @@
 // Un móvil no aguanta las texturas de PC (la página pasaba de 2,5 GB y Chrome la mataba): se abren de una en una, a la mitad, y se sueltan al llegar a la gráfica.
 import * as T from '../vendor/three.module.min.js';
 export const MOVIL = matchMedia('(pointer:coarse)').matches;
+const lee = k => { try { return localStorage[k]; } catch {} }, guarda = (k, v) => { try { v ? localStorage[k] = v : localStorage.removeItem(k); } catch {} }, reciente = v => Date.now() - v < 6048e5; // 7 días: luego se vuelve a probar con todo
 // si la carga anterior no llegó al final es que el móvil se quedó sin memoria: esta vez, a un cuarto y sin adornos
-const marca = v => { try { return v === undefined ? localStorage.barbarianCarga : v ? localStorage.barbarianCarga = v : localStorage.removeItem('barbarianCarga'); } catch {} };
-export const MINIMO = MOVIL && !!marca(); if (MOVIL) marca('1'); export const pesa = v => { if (MOVIL && !MINIMO) marca(v); }, aguanta = () => pesa(''); // y lo mismo mientras se construye el siguiente rival
+export const MINIMO = MOVIL && reciente(lee('barbarianCarga2')); let peligro = '1';
+const marca = v => { if (MOVIL && !MINIMO) guarda('barbarianCarga2', v && !document.hidden && Date.now()); }; marca(peligro);
+export const pesa = v => { peligro = v; marca(v); }, aguanta = () => pesa(''); // y lo mismo mientras se construye el siguiente rival
+addEventListener('pagehide', () => marca('')); document.addEventListener('visibilitychange', () => marca(peligro)); // irse, recargar o cambiar de app no es quedarse sin memoria
+// modo ligero: 'si' y 'no' los elige quien juega y mandan siempre; una fecha la pone el juego al ver que el equipo no llega
+let modo = lee('barbarianLigero'); export const ligero = { get activo() { return modo === 'si' || reciente(modo); }, get puesto() { return reciente(modo); }, get auto() { return modo !== 'no'; }, pon(v) { guarda('barbarianLigero', modo = v); } };
 const crudo = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, abre = window.createImageBitmap?.bind(window);
 let cola = Promise.resolve(); const turno = f => { const p = cola.then(f); cola = p.catch(() => {}); return p; };
 if (MOVIL && abre) window.createImageBitmap = (b, o) => turno(async () => { // GLTFLoader también pasa por aquí
