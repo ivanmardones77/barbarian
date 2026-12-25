@@ -4,10 +4,11 @@ import CORTE from './capa.json';
 const NC = 9, NF = CORTE[0].length, N = NC * NF, v = new T.Vector3(), w = new T.Vector3();
 const BULTOS = [['Hips', 'Spine1', .15], ['Spine1', 'Spine2', .15], ['Spine2', 'Neck', .10], ['LeftArm', 'LeftForeArm', .06], ['RightArm', 'RightForeArm', .06], ['LeftForeArm', 'LeftHand', .05], ['RightForeArm', 'RightHand', .05], ['LeftUpLeg', 'LeftLeg', .115], ['RightUpLeg', 'RightLeg', .115], ['LeftLeg', 'LeftFoot', .085], ['RightLeg', 'RightFoot', .085]];
 
+// el aire frena más cuanto más corre la tela: con poco freno, cada golpe la dejaba de pie sobre los hombros
 // integra y sujeta un paño; sin gráficos, para poder probarlo solo
 export function tela(P, A, lazos, pines, largo, bultos, dt, da, t) {
-  const n = P.length / 3, am = Math.exp(-1.5 * dt), k = da ? dt / da * am : 0;
-  for (let i = 0; i < n; i++) if (!pines[i]) { const o = i * 3, y = P[o + 1], ac = [Math.sin(t * 1.7 + y * 2.3 + i * .05) * 1.3, -9.8 + .9, Math.sin(t * 1.1 + P[o]) * .7 - .5]; for (let c = 0; c < 3; c++) { const p = P[o + c]; P[o + c] = p + (p - A[o + c]) * k + ac[c] * dt * dt; A[o + c] = p; } }
+  const n = P.length / 3, am = Math.exp(-6 * dt), k0 = da ? dt / da * am : 0;
+  for (let i = 0; i < n; i++) if (!pines[i]) { const o = i * 3, y = P[o + 1], k = k0 / (1 + 3 * Math.hypot(P[o] - A[o], y - A[o + 1], P[o + 2] - A[o + 2])), ac = [Math.sin(t * 1.7 + y * 2.3 + i * .05) * 1.3, -14, Math.sin(t * 1.1 + P[o]) * .7 - .5]; for (let c = 0; c < 3; c++) { const p = P[o + c]; P[o + c] = p + (p - A[o + c]) * k + ac[c] * dt * dt; A[o + c] = p; } }
   for (let r = 0; r < 6; r++) {
     for (const [a, b, l] of lazos) { const i = a * 3, j = b * 3, x = P[j] - P[i], y = P[j + 1] - P[i + 1], z = P[j + 2] - P[i + 2], d = Math.hypot(x, y, z) || 1e-6, f = (d - l) / d, pa = pines[a] ? 0 : pines[b] ? 1 : .5, pb = pines[b] ? 0 : 1 - pa; P[i] += x * f * pa; P[i + 1] += y * f * pa; P[i + 2] += z * f * pa; P[j] -= x * f * pb; P[j + 1] -= y * f * pb; P[j + 2] -= z * f * pb; }
     for (let i = 0; i < n; i++) if (!pines[i]) {
@@ -37,9 +38,10 @@ export function creaCapa(actor, tex) {
       const a = nor.array; for (let p = 0; p < 2; p++) for (let f = 0; f < NF; f++) for (let c = 0; c < NC; c++) { const q = (F, C) => (p * N + F * NC + C) * 3, l = q(f, Math.max(0, c - 1)), r = q(f, Math.min(NC - 1, c + 1)), u = q(Math.max(0, f - 1), c), d = q(Math.min(NF - 1, f + 1), c); v.set(P[r] - P[l], P[r + 1] - P[l + 1], P[r + 2] - P[l + 2]).cross(w.set(P[u] - P[d], P[u + 1] - P[d + 1], P[u + 2] - P[d + 2])).normalize().toArray(a, q(f, c)); }
       pos.needsUpdate = nor.needsUpdate = true;
     },
+    // la tela acompaña en parte a los hombros: si no, al agacharse de golpe se quedaba arriba
     avanza(dt, u = 1) {
       if (dt < 1e-5) return; t += dt; for (const b of bultos) { b[3].getWorldPosition(b[0]); b[4].getWorldPosition(b[1]); }
-      if (atada) for (const i in ancla) { const [b, l] = ancla[i], o = i * 3; b.localToWorld(v.copy(l)); for (let c = 0; c < 3; c++) { A[o + c] = P[o + c]; P[o + c] += (v.getComponent(c) - P[o + c]) * u; } }
+      if (atada) for (const i in ancla) { const [b, l] = ancla[i], o = i * 3; b.localToWorld(v.copy(l)); for (let c = 0; c < 3; c++) { const d = (v.getComponent(c) - P[o + c]) * u; A[o + c] = P[o + c]; P[o + c] += d; const s = d * (c === 1 ? .6 : .3); for (let q = o + c + NC * 3, f = 1; f < NF; f++, q += NC * 3) { P[q] += s; A[q] += s; } } }
       tela(P, A, lazos, pines, largo, bultos, dt, da, t); da = dt;
     },
   };
