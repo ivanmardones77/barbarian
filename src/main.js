@@ -211,7 +211,7 @@ async function construye(n) {
 }
 const apunta = (n, a) => { rivales[n] = a; estelas[n + 1] ??= creaEstela(scene, a.f.estela); };
 // el móvil no guarda toda la escalera: los rivales ya vencidos y su escenario se sueltan, y si vuelven a tocar se montan otra vez desde lo bajado
-const deQue = (raiz, S = new Set()) => { raiz.traverse(o => { if (o.geometry) S.add(o.geometry); if (o.isSkinnedMesh) S.add(o.skeleton); for (const m of [o.material, o.customDepthMaterial, o.userData.limpio].flat()) if (m) { S.add(m); for (const x of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u.value)]) if (x?.isTexture) S.add(x); } }); return S; };
+const deQue = (raiz, S = new Set()) => { raiz.traverse(o => { if (o.geometry) S.add(o.geometry); if (o.isSkinnedMesh) S.add(o.skeleton); for (const m of [o.material, o.customDepthMaterial, o.userData.limpio, o.userData.corta].flat()) if (m) { S.add(m); for (const x of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u.value)]) if (x?.isTexture) S.add(x); } }); return S; };
 function olvida(n) {
   const q = sitio(n), g = [rivales[n].g]; rivales[n].entero(); delete rivales[n]; hechos[n] = llegan[n + 1] = null; if (q && lugares[q] !== A) { g.push(lugares[q].g); delete lugares[q]; llegan[q + 1] = null; }
   g.forEach(x => x.removeFromParent()); const queda = deQue(scene); [...reflejos, ...Object.values(taller.tx)].forEach(x => queda.add(x)); for (const x of g) for (const y of deQue(x)) if (!queda.has(y)) y.dispose();
@@ -219,8 +219,8 @@ function olvida(n) {
 const forja = n => hechos[n] ??= (async () => {
   await paquete(n + 1); pesa('1'); if (MOVIL) rivales.forEach((_, i) => { if (i !== n && i !== piso) olvida(i); }); await respira(); const a = await construye(n), era = lugares.indexOf(A), otro = act[1];
   // se le ve entero y abierto en su escenario sin que llegue a la pantalla: si no, su entrada y su primer remate se congelaban
-  const ensaya = f => { lleva(sitio(n), true); act[1] = a; a.g.visible = true; otro.g.visible = false; a.g.position.x = act[0].x; abierto(a); f(); a.entero(); a.g.visible = false; otro.g.visible = true; act[1] = otro; lleva(era, true); };
-  let p; ensaya(() => { p = compila(); }); await p; await respira(); ensaya(() => cuadro(0)); cuadro(0); if (MOVIL) sueltaImagenes(r, a.g); apunta(n, a); peina(); pesa(''); adelanta(n);
+  const ensaya = (f, corta = true) => { lleva(sitio(n), true); act[1] = a; a.g.visible = true; otro.g.visible = false; a.g.position.x = act[0].x; if (corta) abierto(a); f(); a.entero(); a.g.visible = false; otro.g.visible = true; act[1] = otro; lleva(era, true); };
+  const p = []; for (const q of [true, false]) ensaya(() => p.push(compila()), q); await Promise.all(p); await respira(); ensaya(() => cuadro(0)); ensaya(() => cuadro(0), false); cuadro(0); if (MOVIL) sueltaImagenes(r, a.g); apunta(n, a); peina(); pesa(''); adelanta(n);
 })().catch(e => { hechos[n] = null; pesa(''); throw e; });
 const adelanta = n => { if (n + 1 < RIVALES.length) paquete(n + 2).catch(() => {}); }; // si falla, se reintenta al hacer falta
 async function acerca() { // con la victoria en pantalla; en mitad de la pelea daría tirones
