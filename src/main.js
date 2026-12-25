@@ -36,7 +36,7 @@ function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en ve
 addEventListener('resize', encuadre);
 // 2 entera · 1 sin reflejo del suelo · 0 ligera: además sin oclusión, con suavizado barato y solo con la sombra de la luna; si ni así llega, a .8 de tamaño. Las sombras se apagan con datos: quitar castShadow recompila todo y congela el juego unos cuatro segundos
 function calidad(n, escala = 1) {
-  post.calidad = n; px = escala; A.fuegos.forEach((l, i) => Object.assign(l.shadow, { autoUpdate: !MOVIL && n > i, needsUpdate: n > 0, intensity: +(MOVIL ? n > 0 : n > i) })); peina(); encuadre(); pintaLig();
+  post.calidad = n; px = escala; A.fuegos.forEach((l, i) => Object.assign(l.shadow, { autoUpdate: !MOVIL && n > 1, needsUpdate: n > 0, intensity: +(n > 0) })); peina(); encuadre(); pintaLig();
 }
 // sin la sombra de los braseros parecían flotar: una mancha bajo cada uno, que no cuesta nada
 const manchas = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(2.3, 1.35), new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));gl_FragColor=vec4(0.,0.,0.,a*a*(3.-2.*a)*.95);}' })); m.rotation.x = -Math.PI / 2; m.position.y = .012; m.renderOrder = 1; m.layers.set(1); m.visible = false; scene.add(m); return m; });
@@ -180,7 +180,7 @@ function cuadro(dr) {
   A.paso(t, dr); X.paso(t, dt); camara(dr); { const f = A.frente, d = 2.6, al = 2 * d * Math.tan(T.MathUtils.degToRad(cam.fov / 2)), an = al * cam.aspect * 1.12; f.visible = cam.aspect > 1.2 && ['lucha', 'listos', 'ko'].includes(fase) && !(fase === 'ko' && tf < 2.5); f.scale.set(an, an * 220 / 1536, 1); f.position.set(-cam.position.x * .1, -al / 2 + an * .022, -d); } U.uT.value = t; U.uGolpe.value *= Math.exp(-dr * 9); U.uFlash.value.multiplyScalar(Math.exp(-dr * 16)); U.uLente.value.x *= Math.exp(-dr * (fase === 'ko' ? .35 : 1.6)); U.uNegro.value = Math.max(0, U.uNegro.value - dr * .9); A.uni.uAnimo.value = Math.max(A.uni.uAnimo.value, fase === 'ko' ? 1 : fase === 'lucha' ? .12 : .05);
   manchas.forEach((m, i) => { m.visible = !post.calidad; if (m.visible) { act[i].pecho.getWorldPosition(HP); m.position.x = HP.x; m.position.z = HP.z; } });
   if (fase === 'titulo') return; // la portada lo tapa todo
-  if (MOVIL && post.calidad) { turnoSombra ^= 1; A.fuegos[turnoSombra].shadow.needsUpdate = true; } // en el móvil cada brasero refresca su sombra un cuadro sí y otro no
+  if (post.calidad && (MOVIL || post.calidad < 2)) { turnoSombra ^= 1; A.fuegos[turnoSombra].shadow.needsUpdate = true; } // en el móvil cada brasero refresca su sombra un cuadro sí y otro no
   datos = post.dibuja(scene, cam, A.uni);
 }
 let brillo, destello, onda, foco, luz = 0;
