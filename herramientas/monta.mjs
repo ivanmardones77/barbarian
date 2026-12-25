@@ -3,14 +3,14 @@ import { createRequire } from 'node:module'; import fs from 'node:fs'; import { 
 const esbuild = createRequire('D:/WORK/CLAUDE/OpenMontage/remotion-composer/')('esbuild');
 const lee = f => f.endsWith('.glb') ? gzipSync(fs.readFileSync(f), { level: 9 }) : fs.readFileSync(f); // los modelos viajan comprimidos y main.js los abre: la mitad de peso sin perder nada
 const js = (await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false })).outputFiles[0].text.replaceAll('</script', '<\\/script');
-const html = fs.readFileSync('src/index.html', 'utf8'), tipo = f => ({ glb: 'application/gzip', webp: 'image/webp', woff2: 'font/woff2' })[f.split('.').pop()], b64 = f => `data:${tipo(f)};base64,${lee(f).toString('base64')}`;
+const html = fs.readFileSync('src/index.html', 'utf8'), tipo = f => ({ glb: 'application/gzip', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg' })[f.split('.').pop()], b64 = f => `data:${tipo(f)};base64,${lee(f).toString('base64')}`;
 const SUELTOS = { FUENTE: 'cormorant-garamond.woff2', LOGO: 'logo.webp', PORTADA: 'portada.webp', VERTICAL: 'portada_vertical.webp', FRIA: 'espada_fria.webp', VIVA: 'espada_viva.webp' };
 const pon = (de, c) => Object.entries({ ...Object.fromEntries(Object.entries(SUELTOS).map(([k, f]) => [k, de(f)])), CODIGO: c }).reduce((h, [k, v]) => h.replace(`%${k}%`, () => v), html), mb = f => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
 // con doble clic (file:) el navegador no deja leer los datos sueltos: se salta al archivo que lo lleva todo dentro
 const salta = d => `<script>if(location.protocol==='file:')location.replace('${d}BARBARIAN.html')</script>`;
 fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../arte/' + f, `${salta('../')}<script>${js}</script>`));
 if (!process.argv.includes('rapido')) {
-  const R = [...['arena.glb', 'cripta.glb', 'trono.glb', 'puente.glb', 'barbaro.glb', 'orco.glb', 'verdugo.glb', 'veterano.glb', 'duelista.glb'], ...['tex', 'puente'].flatMap(d => fs.readdirSync('arte/' + d).map(f => d + '/' + f))];
+  const R = [...['arena.glb', 'cripta.glb', 'trono.glb', 'puente.glb', 'barbaro.glb', 'orco.glb', 'verdugo.glb', 'veterano.glb', 'duelista.glb'], ...['tex', 'puente', 'son'].flatMap(d => fs.readdirSync('arte/' + d).map(f => d + '/' + f))];
   fs.writeFileSync('BARBARIAN.html', pon(f => b64('arte/' + f), `<script>window.RECURSOS=${JSON.stringify(Object.fromEntries(R.map(f => [f, b64('arte/' + f)])))}</script><script>${js}</script>`));
   // la web: portada al instante y lo pesado en paquetes, sin modelos ni animaciones de Mixamo sueltos en el repo. El 0 es lo común; luego uno por rival con su escenario, en el orden de RIVALES
   const DE = [/^orco\.glb/, /^(verdugo|cripta)\.glb|\/(campana|gargola|columna|sarcofago|antorcha|verja)/, /^(veterano|trono)\.glb|\/(pilar|trono_calavera|colgante|candelabro)/, /^(duelista|puente)\.glb|^puente\/|\/(estatua|rocalava)/], v = b => createHash('sha256').update(b).digest('hex').slice(0, 10); // el sello evita mezclar una web nueva con datos viejos del navegador

@@ -79,7 +79,7 @@ export async function creaArena(scene, carga) {
 
   let agita = 0;
   return {
-    g, uni, frente, fuegos, puertas, horneado, std, tx: { pc, pn, po, lc, ln, lo }, hazMat: haz.material, luces: { luna, relleno, fuegos, contra }, niebla: [0x0b0a0d, .03], pavesas: 900, gente: 1, foco: 0xffb27a,
+    g, uni, frente, fuegos, puertas, horneado, std, tx: { pc, pn, po, lc, ln, lo }, hazMat: haz.material, luces: { luna, relleno, fuegos, contra }, niebla: [0x0b0a0d, .03], pavesas: 900, gente: 1, son: 'foso', foco: 0xffb27a,
     // las luces son las mismas en todos los escenarios, solo cambian de sitio y color: si cambiara su número habría que recompilar todos los materiales
     monta() { frente.material.color.setScalar(2.2); luna.color.set(0xb4ccff); luna.intensity = 1050; luna.position.set(1.4, 9.2, 2.6); relleno.color.set(0xffc49a); relleno.intensity = 1.25; relleno.position.set(-1.5, 2.2, 6); fuegos.forEach((l, i) => { const [x, z] = BRASEROS[i]; l.color.set(0xff8a35); l.position.set(x, 1.95, z); l.target.position.set(x * .15, .4, 1.6); }); contra.forEach((l, i) => { l.color.set(0xff7a30); l.intensity = 26; l.position.set((i * 2 - 1) * 4.7, H + 2.1, ZF - 3.0); }); },
     agita: f => { agita = Math.max(agita, f); },

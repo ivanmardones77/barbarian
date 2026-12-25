@@ -38,7 +38,7 @@ export async function creaCripta(scene, carga, foso) {
   const haz = new T.Mesh(new T.CylinderGeometry(.3, 2.3, 9.4, 40, 1, true), foso.hazMat.clone()); haz.material.uniforms = { uT: uni.uT, uC: { value: new T.Color(.2, .55, .55) } }; haz.position.set(-.7, 4.65, 1.0); haz.rotation.set(.27, 0, .15); haz.layers.set(1); g.add(haz);
 
   let agita = 0;
-  return { ...foso, g, puertas, agita: f => { agita = Math.max(agita, f); }, niebla: [0x061010, .042], pavesas: 150, gente: 0, foco: 0xbfe8dc,
+  return { ...foso, g, puertas, agita: f => { agita = Math.max(agita, f); }, niebla: [0x061010, .042], pavesas: 150, gente: 0, son: 'cripta', foco: 0xbfe8dc,
     monta() { const { luna, relleno, fuegos: [a, b], contra } = luces; frente.material.color.set(0x8fc0b4).multiplyScalar(1.5);
       luna.color.set(0x9fe0e6); luna.intensity = 820; luna.position.set(-1.5, 9.2, 2.6); relleno.color.set(0xa8d8cc); relleno.intensity = 2.8; relleno.position.set(1.5, 2.2, 6);
       a.color.set(0x4fe0c4); a.position.set(-3.6, 2.6, -4.0); a.target.position.set(-.2, .7, 1.4); b.color.set(0xff8a35); b.position.set(ANT[0] + .1, 2.5, ANT[2] + .35); b.target.position.set(.4, .5, 1.6);

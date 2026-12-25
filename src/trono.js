@@ -57,7 +57,7 @@ export async function creaTrono(scene, carga, foso) {
   for (const [z, y, al] of [[-7.9, YD + 1.5, 3.4], [-5.4, 1.1, 2.4], [-3.4, .5, 1.3], [1.7, .25, .7]]) { const m = new T.Mesh(new T.PlaneGeometry(17, al), mn); m.position.set(0, y, z); m.layers.set(1); g.add(m); }
 
   let agita = 0;
-  return { ...foso, g, puertas, agita: f => { agita = Math.max(agita, f); }, niebla: [0x0a0a0e, .026], pavesas: 500, gente: 0, foco: 0xffc08a,
+  return { ...foso, g, puertas, agita: f => { agita = Math.max(agita, f); }, niebla: [0x0a0a0e, .026], pavesas: 500, gente: 0, son: 'trono', foco: 0xffc08a,
     monta() { const { luna, relleno, fuegos, contra } = luces; frente.material.color.setScalar(1.6);
       luna.color.set(0xb8d0ff); luna.intensity = 900; luna.position.set(-.8, 9.2, 2.6); relleno.color.set(0xffd0ac); relleno.intensity = 2.1; relleno.position.set(1.2, 2.4, 6);
       fuegos.forEach((l, i) => { const s = i * 2 - 1; l.color.set(0xff8a35); l.position.set(s * 2.3, 2.9, -4.1); l.target.position.set(s * .3, .5, 1.4); }); contra.forEach((l, i) => { l.color.set(0x8fb6ff); l.intensity = 22; l.position.set((i * 2 - 1) * 1.7, YD + 2.6, -7.9); }); },

@@ -50,7 +50,7 @@ export async function creaPuente(scene, carga, foso) {
   for (const [z, y, al, an] of [[-16, 1.6, 8.5, 60], [-8.5, .6, 6.4, 40], [-4.6, -.4, 4.2, 26], [3.4, -1.7, 2.6, 24]]) { const m = new T.Mesh(new T.PlaneGeometry(an, al), mn); m.position.set(0, y, z); m.layers.set(1); g.add(m); }
 
   let agita = 0;
-  return { ...foso, g, puertas, abismo: true, agita: f => { agita = Math.max(agita, f); }, niebla: [0x2a0f07, .012], pavesas: 900, gente: 0, foco: 0xffa868,
+  return { ...foso, g, puertas, abismo: true, agita: f => { agita = Math.max(agita, f); }, niebla: [0x2a0f07, .012], pavesas: 900, gente: 0, son: 'puente', foco: 0xffa868,
     monta() { const { luna, relleno, fuegos, contra } = luces; frente.material.color.set(.9, .5, .32);
       luna.color.set(0xffc08a); luna.intensity = 980; luna.position.set(3.4, 8.2, -1.6); relleno.color.set(0xffdcc4); relleno.intensity = 2.9; relleno.position.set(-1.2, 2.6, 6);
       fuegos.forEach((l, i) => { const s = i * 2 - 1; l.color.set(0xff7434); l.position.set(s * 3.6, 1.7, -4.6); l.target.position.set(s * .5, 1.0, .6); }); contra.forEach((l, i) => { l.color.set(0xff8436); l.intensity = 15; l.position.set((i * 2 - 1) * 2.6, 2.1, -2.4); }); },
