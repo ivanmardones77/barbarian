@@ -21,7 +21,10 @@ const cam = new T.PerspectiveCamera(32, 1, .1, 90), post = creaPost(r), U = post
 const RIVALES = ['orco', 'verdugo', 'veterano', 'duelista'], PRIMERO = Math.max(0, RIVALES.indexOf(new URLSearchParams(location.search).get('rival'))), LUGAR = new URLSearchParams(location.search).get('lugar') === 'puente' ? 3 : null; // orden de la escalera; ?rival=verdugo empieza en él
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
 let fila = Promise.resolve(); const trae = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; }; // en el móvil, un modelo cada vez
+// el modelo trae el pelo y el cuerpo dos veces: enteros para el PC y ligeros para el móvil (melena.py y lod.py)
+const SOBRA = (new URLSearchParams(location.search).get('pelo') ?? (MOVIL ? 'malla' : 'tira')) === 'malla' ? /^(tira|pc) / : /^(malla|movil) /;
 const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza((MOVIL ? trae : f => f())(() => fetch(ruta(n)).then(r => window.RECURSOS ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).then(r => r.arrayBuffer()).then(b => gl.parseAsync(b, '')).then(g => { if (MOVIL) sueltaImagenes(r, g.scene); return g; }))), tex: async (n, color) => { const gira = /estandarte|huesos|frente|candelabro|fondo/.test(n), t = await pieza(MOVIL ? textura(ruta(n), gira) : tl.loadAsync(ruta(n))); t.flipY = gira; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
+gl.register(({ json }) => ({ name: 'sobra', beforeRoot() { for (const m of json.meshes) m.primitives = m.primitives.filter(p => !SOBRA.test(json.materials?.[p.material]?.name)); } })); // antes de leer nada: sus texturas ni se abren
 
 let base = 5.9, px = 1;
 function encuadre() { // Ivan: 6,0 m de ancho en horizontal; 4,2 m de alto en vertical
@@ -195,10 +198,7 @@ function refleja(i) { // la luz del propio escenario se refleja en pieles y meta
   const era = lugares.indexOf(A), luces = [brillo.intensity, foco.intensity], tapa = scene.children.filter(o => o.visible && !o.isLight && !lugares.some(l => l.g === o)); tapa.forEach(o => o.visible = false); brillo.intensity = foco.intensity = 0;
   lleva(i, true); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; A.fuegos.forEach(l => { l.shadow.needsUpdate = true; }); cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; tapa.forEach(o => o.visible = true); [brillo.intensity, foco.intensity] = luces; lleva(era, true);
 }
-// el modelo trae el pelo dos veces: de tiras para el PC y de malla cerrada, quince veces más ligera, para el móvil
-const SOBRA = (new URLSearchParams(location.search).get('pelo') ?? (MOVIL ? 'malla' : 'tira')) === 'malla' ? /^tira/ : /^malla/;
 function encarna(nombre, g, tela) {
-  const fuera = []; g.scene.traverse(o => { if (SOBRA.test(o.material?.name)) fuera.push(o); }); fuera.forEach(o => o.removeFromParent());
   const a = new Actor(FICHAS[nombre], g, scene, tela); for (const m of a.mats) { m.envMap = reflejos[lugares.indexOf(A)]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; if (/^(tira|malla)/.test(m.name)) { m.roughness = .92; m.envMapIntensity = .3; } /* pelo y pelaje: brillaban como virutas de metal */ } return a;
 }
 const abierto = q => { q.corta('cabeza', 1); for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); };
