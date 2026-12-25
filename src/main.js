@@ -34,7 +34,7 @@ addEventListener('resize', encuadre);
 const tec = {}, toque = { mover: 0, bloqueo: false, agachar: false }; let pulso = null;
 const GT = { ' ': 'desvio', j: 'alto', k: 'medio', l: 'bajo', n: 'patada', m: 'rodar', u: 'giro' };
 const pide = tipo => { pulso = { tipo, dir: tipo === 'rodar' ? (toque.mover || (tec.d || tec.arrowright ? 1 : 0) - (tec.a || tec.arrowleft ? 1 : 0)) : 0 }; };
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if ([' ', 'arrowdown', 'arrowup'].includes(k)) e.preventDefault(); if (e.repeat) return; tec[k] = true; audio.inicia(); if (GT[k]) pide(GT[k]);
+addEventListener('keydown', e => { if (e.target.closest?.('a')) return; /* Intro en un enlace lo abre, no empieza el combate */ const k = e.key.toLowerCase(); if ([' ', 'arrowdown', 'arrowup'].includes(k)) e.preventDefault(); if (e.repeat) return; tec[k] = true; audio.inicia(); if (GT[k]) pide(GT[k]);
   if (k === 'p' || k === 'escape') pausa(!cl.contains('pausa')); if (k === 'enter' || (k === ' ' && fase !== 'lucha')) { e.preventDefault(); if (fase === 'titulo' || fase === 'fin') empieza(); else if (fase === 'entrada' || (fase === 'ko' && tf > 2.6 && k === 'enter')) tf = 99; } }); // el KO se salta pasado el remate y solo con Enter: Espacio es el bloqueo
 addEventListener('keyup', e => tec[e.key.toLowerCase()] = false); addEventListener('blur', () => { for (const k in tec) tec[k] = false; Object.assign(toque, { mover: 0, bloqueo: false, agachar: false }); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && fase === 'lucha') pausa(true); });
