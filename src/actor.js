@@ -41,6 +41,7 @@ export class Actor {
     this.mats = []; this.trozos = []; this.heridas = []; this.uSangre = { value: 0 }; this.uFilo = { value: 0 }; this.uTajo = { value: [0, 1, 2].map(() => new T.Vector4()) }; this.uPlano = { value: [0, 1, 2].map(() => new T.Vector3(0, 1, 0)) }; this.nt = 0; let H = 0; for (const o of this.mallas) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; H = Math.max(H, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }
     this.H = H;
     for (const o of this.mallas) {
+      const lod = o.geometry, corte = lod.userData.cuerpo; if (corte) { lod.setDrawRange(0, corte); o.onBeforeShadow = () => lod.setDrawRange(corte, Infinity); o.onAfterShadow = () => lod.setDrawRange(0, corte); } // las luces dibujan la versión ligera que va detrás en el índice (sombra.py)
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const { skinIndex: J, skinWeight: W, position: P } = o.geometry.attributes, z = new Float32Array(P.count * 4), pi = new Float32Array(P.count * 4), hs = o.skeleton.bones;
       for (let i = 0; i < P.count; i++) { pi.set([P.getX(i) / H, P.getY(i) / H, P.getZ(i) / H], i * 4); for (let k = 0; k < 4; k++) { const b = hs[J.getComponent(i, k)], p = W.getComponent(i, k); if (!p) continue; for (let n = 0; n < 4; n++) if (this.zona[n].has(b)) z[i * 4 + n] += p; if (b === this.arma) pi[i * 4 + 3] += p; } }
       o.geometry.setAttribute('aZona', new T.BufferAttribute(z, 4)); o.geometry.setAttribute('aPiel', new T.BufferAttribute(pi, 4)); const limpio = o.material.clone();
@@ -156,7 +157,7 @@ export class Actor {
     for (const o of this.mallas) {
       const g = o.geometry, z = g.attributes.aZona.array, ix = g.index.array, mp = new Map(), I = [], P = [], N = [], U = [], S = [], D = [i => z[i * 4 + k] > .5, i => ya.some((y, j) => y && z[i * 4 + j] > .5)];
       const mundo = (i, o3) => o.applyBoneTransform(i, o3).applyMatrix4(o.matrixWorld);
-      for (let t = 0; t < ix.length; t += 3) {
+      for (let t = 0, fin = g.userData.cuerpo ?? ix.length; t < fin; t += 3) {
         const d = +D[0](ix[t]) + D[0](ix[t + 1]) + D[0](ix[t + 2]); if (!d || D[1](ix[t])) continue;
         if (d < 3) { if (nb < 400) { borde.add(mundo(ix[t], v.fromBufferAttribute(g.attributes.position, ix[t]))); nb++; } continue; }
         for (let e = 0; e < 3; e++) { const i = ix[t + e]; if (!mp.has(i)) { mp.set(i, P.length / 3); v.fromBufferAttribute(g.attributes.position, i); n.fromBufferAttribute(g.attributes.normal, i).add(v); mundo(i, v); mundo(i, n).sub(v).normalize(); v.sub(c); caja.expandByPoint(v); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i)); S.push(...g.attributes.aPiel.array.subarray(i * 4, i * 4 + 4)); } I.push(mp.get(i)); }
