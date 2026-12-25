@@ -1,6 +1,6 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { sombraLigera, sombraJunta } from './sombra.js'; import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
+import { sombraLigera, sombraJunta } from './sombra.js'; import { munon, Trozo, TrozoVivo } from './gore.js'; import { Muneco, PUNTOS, ARRIBA as ALTOS, ABAJO as BAJOS } from './ragdoll.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
@@ -30,29 +30,35 @@ FICHAS.duelista.perfil = { pesos: { patada: 2, alto: 1.7, giro: 1.5, medio: 1.3,
 // parada según la altura del golpe: [cuánto suben los brazos, cuánto gira la hoja], en radianes; el bajo solo se para con el desvío
 const PARADA = { alto: [.5, .35], giro: [.42, .2], medio: [-.12, -.3], bajo: [-.5, -1.5] };
 const PQ = [new T.Vector3(), new T.Vector3(), new T.Vector3()], ARRIBA = new T.Vector3(0, 1, 0), EJE = new T.Vector3(), GIRO = new T.Quaternion(), PADRE = new T.Quaternion(), MM = new T.Matrix4();
-const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
+// por dónde puede ir cada tajo: huesos en fila, margen a lo largo de ellos y grosor de la carne por si la malla no cierra
+const CORTES = { cabeza: { fila: ['Neck', 'Head'], margen: [.2, .8], r: .085 }, brazo: { fila: ['LeftArm', 'LeftForeArm', 'LeftHand'], margen: [.3, .8], r: .06 }, torso: { fila: ['Hips', 'Spine', 'Spine1', 'Spine2'], margen: [.35, .85], r: .19 }, pierna: { fila: ['LeftUpLeg', 'LeftLeg', 'LeftFoot'], margen: [.3, .8], r: .085 } };
+const ESPERA = { cabeza: .42, torso: .04, pierna: .1, brazo: .2 }; // lo que aguanta la animación antes de soltar el cuerpo
+
+// las mallas de un trozo comparten puntos con el cuerpo: soltarlas sin más borraría de la gráfica los del cuerpo
+const suelta = g => { g.removeFromParent(); g.traverse(o => { if (o.userData.prestada) { o.geometry.attributes = {}; o.skeleton.dispose(); } o.geometry?.dispose(); }); };
 
 export class Actor {
   constructor(ficha, gltf, scene, tela) {
     this.f = ficha; this.scene = scene; this.g = new T.Group(); this.m = gltf.scene; this.m.scale.setScalar(ficha.escala); this.g.add(this.m); scene.add(this.g);
-    this.uCorte = { value: new T.Vector4() }; this.uBrasa = { value: 1 }; this.mallas = []; this.hueso = {}; this.m.traverse(o => { if (o.isBone) this.hueso[o.name] = o; if (o.isSkinnedMesh) this.mallas.push(o); });
+    this.uBrasa = { value: 1 }; this.mallas = []; this.hueso = {}; this.m.traverse(o => { if (o.isBone) this.hueso[o.name] = o; if (o.isSkinnedMesh) this.mallas.push(o); });
     this.cab = Object.values(this.hueso).find(b => /Head$/.test(b.name)); this.caderas = Object.values(this.hueso).find(b => /Hips$/.test(b.name)); this.pecho = Object.values(this.hueso).find(b => /Spine2$/.test(b.name)); this.arma = this.hueso.Espada; this.pies = Object.values(this.hueso).filter(b => /ToeBase$/.test(b.name));
-    this.raiz = RAIZ.map(e => Object.values(this.hueso).find(b => e.test(b.name))); this.zona = this.raiz.map(h => { const s = new Set(); h.traverse(b => s.add(b)); return s; }); this.zona[2].add(this.arma); // el arma se va con el torso
     this.mats = []; this.trozos = []; this.heridas = []; this.uSangre = { value: 0 }; this.uFilo = { value: 0 }; this.uTajo = { value: [0, 1, 2].map(() => new T.Vector4()) }; this.uPlano = { value: [0, 1, 2].map(() => new T.Vector3(0, 1, 0)) }; this.nt = 0; let H = 0; for (const o of this.mallas) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; H = Math.max(H, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }
     this.H = H;
     for (const o of this.mallas) {
       sombraLigera(o);
-      o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const { skinIndex: J, skinWeight: W, position: P } = o.geometry.attributes, z = new Float32Array(P.count * 4), pi = new Float32Array(P.count * 4), hs = o.skeleton.bones;
-      for (let i = 0; i < P.count; i++) { pi.set([P.getX(i) / H, P.getY(i) / H, P.getZ(i) / H], i * 4); for (let k = 0; k < 4; k++) { const b = hs[J.getComponent(i, k)], p = W.getComponent(i, k); if (!p) continue; for (let n = 0; n < 4; n++) if (this.zona[n].has(b)) z[i * 4 + n] += p; if (b === this.arma) pi[i * 4 + 3] += p; } }
-      o.geometry.setAttribute('aZona', new T.BufferAttribute(z, 4)); o.geometry.setAttribute('aPiel', new T.BufferAttribute(pi, 4)); const limpio = o.material.clone();
+      o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const { skinIndex: J, skinWeight: W, position: P } = o.geometry.attributes, pi = new Float32Array(P.count * 4), hs = o.skeleton.bones;
+      for (let i = 0; i < P.count; i++) { pi.set([P.getX(i) / H, P.getY(i) / H, P.getZ(i) / H], i * 4); for (let k = 0; k < 4; k++) { const b = hs[J.getComponent(i, k)], p = W.getComponent(i, k); if (p && b === this.arma) pi[i * 4 + 3] += p; } }
+      o.geometry.setAttribute('aCorte', new T.BufferAttribute(new Float32Array(P.count).fill(-1), 1)); /* metros hasta el plano del tajo: lo positivo se va con el trozo */ o.geometry.setAttribute('aPiel', new T.BufferAttribute(pi, 4)); const limpio = o.material.clone();
       const piel = ficha.lava && o.material.emissiveMap; if (piel) for (const m of [o.material, limpio]) m.roughness = 1.45;
       // el mapa de brillo solo trae parte de las grietas: el resto sale del naranja de la textura de color
       const lava = s => { if (!piel) return; s.uniforms.uBrasa = this.uBrasa; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uBrasa;\nvoid main() {').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float g=smoothstep(.07,.4,diffuseColor.r-diffuseColor.b);totalEmissiveRadiance+=vec3(1.,.24,.035)*(g*g*2.6+g*.35)*uBrasa;}'); };
       // la sangre cala por manchas: poca con los primeros golpes, casi todo al final; el filo se tiñe al cortar
       const mancha = s => { s.uniforms.uSangre = this.uSangre; s.uniforms.uFilo = this.uFilo; s.uniforms.uTajo = this.uTajo; s.uniforms.uPlano = this.uPlano; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aPiel;varying vec4 vPiel;\nvoid main() {vPiel=aPiel;'); s.fragmentShader = s.fragmentShader.replace('void main() {', RUIDO + 'uniform float uSangre,uFilo;uniform vec4 uTajo[3];uniform vec3 uPlano[3];varying vec4 vPiel;\nvoid main() {').replace('#include <color_fragment>', '#include <color_fragment>\nfloat sg=0.;{vec3 p=vPiel.xyz;float u=mix(uSangre,uFilo,step(.5,vPiel.w));bool c=false;if(vPiel.w<.5)for(int i=0;i<3;i++)c=c||length(p-uTajo[i].xyz)<uTajo[i].w;if(u>=.01||c){float n=fbm(p.xy*13.+p.z*9.)*.62+fbm(p.zy*31.+p.x*17.)*.38,um=.735-u*.17;if(u>=.01&&n+.16>um){sg=smoothstep(um,um+.045,n+fbm(vec2(p.x*90.+p.z*60.,p.y*7.))*.16);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.0025,.002)*(.5+n),sg*.9);}if(vPiel.w<.5)for(int i=0;i<3;i++){vec3 d=p-uTajo[i].xyz;float r=uTajo[i].w,l=length(d);if(l<r){float a=1.-l/r,g=abs(dot(d,uPlano[i]))+(n-.5)*.006,w=.0065*sqrt(a);float b=smoothstep(w*2.6,w,g);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.2,.012,.008),vec3(.012,.0006,.0005),smoothstep(w,w*.35,g)),b);sg=max(sg,b);}}}}').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.38,sg*.8);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-sg*.8;'); };
       limpio.onBeforeCompile = s => { lava(s); mancha(s); };
-      const corta = s => { s.uniforms.uCorte = this.uCorte; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 aZona;varying vec4 vZona;\nvoid main() {vZona=aZona;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec4 uCorte;varying vec4 vZona;\nvoid main() {if(any(greaterThan(vZona*uCorte,vec4(.5))))discard;'); };
-      o.userData.limpio = limpio; o.material.onBeforeCompile = s => { lava(s); mancha(s); corta(s); }; const md = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); md.onBeforeCompile = corta; o.customDepthMaterial = md; this.mats.push(o.material, limpio); o.userData.corta = o.material; o.material = limpio; // el que esconde lo cortado solo se pone al cortar: su discard impide a la gráfica saltarse lo tapado
+      const corta = (s, lado) => { s.uniforms.uLado = { value: lado }; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute float aCorte;varying float vCorte;\nvoid main() {vCorte=aCorte;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uLado;varying float vCorte;\nvoid main() {if(vCorte*uLado>0.)discard;'); };
+      // el cuerpo esconde un lado del tajo y el trozo el otro, con el mismo programa: al cortar no se compila nada
+      const parte = lado => { const m = limpio.clone(), d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); m.onBeforeCompile = s => { lava(s); mancha(s); corta(s, lado); }; d.onBeforeCompile = s => corta(s, lado); this.mats.push(m); return [m, d]; };
+      o.userData.limpio = limpio; limpio.name = o.material.name; [o.userData.corta, o.customDepthMaterial] = parte(1); o.userData.trozo = parte(-1); this.mats.push(limpio); o.material = limpio; // el que esconde lo cortado solo se pone al cortar: su discard impide a la gráfica saltarse lo tapado
       for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (o.material[k]) o.material[k].anisotropy = 8;
     }
     sombraJunta(this.mallas); if (tela) this.capa = creaCapa(this, tela);
@@ -86,6 +92,7 @@ export class Actor {
     if (p && p !== a && fade) { a.enabled = true; a.setEffectiveWeight(1); p.crossFadeTo(a, fade, false); } else if (p && p !== a) p.stop();
   }
   suceso(e, G, P) { // traduce las reglas a movimiento: el filo llega cuando la regla dice que pega
+    if (['muerte', 'decapita', 'remate'].includes(e.tipo)) { this.espera = e.solo ? .5 : e.tipo === 'muerte' ? .2 : ESPERA[e.corte || 'cabeza']; this.golpeY = { alto: 1.45, giro: 1.45, medio: 1.1, bajo: .55 }[e.golpe] || 1.1; this.fuerza = e.solo || (e.tipo !== 'muerte' && (e.corte || 'cabeza') === 'cabeza') ? .35 : e.golpe === 'bajo' ? .7 : 2.1; /* sin cabeza se desploma solo: el golpe ya pasó hace rato */ }
     const f = this.f; if (this.vuelta !== null && !['corte', 'ataque'].includes(e.tipo)) { this.giro += this.pirueta(); this.vuelta = null; }
     if (e.tipo === 'aviso') { const [c, ini] = f.golpes[e.golpe], pre = Math.min(.32, ini); this.toca(c, { t: ini - pre, vel: pre / e.dur, fade: .12 }); }
     else if (e.tipo === 'ataque') { const [c, ini, pega] = f.golpes[e.golpe]; this.toca(c, { t: ini, vel: (pega - ini) / G[e.golpe].anuncio, fade: .07, sigue: this.nom === c && this.act.time < pega && Math.abs(this.act.time - ini) < .12 }); if (e.golpe === 'giro') { this.vuelta = 0; this.dura = G.giro.anuncio; } }
@@ -131,7 +138,15 @@ export class Actor {
   abre() { this.toca(this.f.vencido[0], { t: .05, vel: .9, fade: .14 }); this.vuelta = null; } // el arma se le va y queda vendido
   // una vuelta entera sobre sí mismo que acaba justo cuando el filo llega al cuello
   pirueta() { return this.vuelta === null ? 0 : -2 * Math.PI * (1 - Math.min(1, this.vuelta) ** 1.7); }
+  // puntos del muñeco sobre un juego de huesos; la coronilla se inventa si el modelo no la trae
+  puntos() { this.pts ??= PUNTOS.map(n => Object.values(this.hueso).find(b => b.name.endsWith(n))); return this.pts.map((b, i) => b ? this.lugar(b) : this.cab.localToWorld(new T.Vector3(0, .2, 0)).setY(this.lugar(this.cab).y + (i === 3 ? .2 : 0))); }
+  filoLargo() { const [a, b] = this.v; return [a.clone().lerp(b, -.25), b.clone()]; } // del pomo a la punta
+  desploma(dir, dt) {
+    const p = this.puntos(), vel = this.previo ? p.map((q, i) => q.clone().sub(this.previo[i]).divideScalar(dt).clampLength(0, 3)) : null, torso = this.trozos.some(t => t.vivo);
+    this.muneco = new Muneco(p, { vel, esc: this.f.escala, arma: torso ? null : this.filoLargo(), vivos: torso ? BAJOS : PUNTOS.map((_, i) => i).filter(i => !(this.sin || []).includes(i)) }); this.muneco.empuja(dir, this.golpeY, torso ? .5 : this.fuerza); this.muneco.viste(Object.values(this.hueso).map(b => [b, b])); this.rival = dir;
+  }
   paso(dt, L, D, LD) {
+    if (this.muneco) { this.muneco.paso(dt, D?.cuerpo.mueve()); this.muneco.posa(); this.g.updateMatrixWorld(true); this.x = this.muneco.p[0].x; if (L) L.x = this.x; if (!this.trozos.some(t => t.vivo)) this.v.forEach((v, i) => v.copy(this.muneco.arma[0]).lerp(this.muneco.arma[1], i ? 1 : .2)); for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt); return; }
     const f = this.f; if (this.vuelta !== null) this.vuelta += dt / this.dura;
     if (L?.estado === 'vencido' || L?.estado === 'abierto') { const [, a, b] = f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
@@ -147,31 +162,50 @@ export class Actor {
     this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); if (this.quietos) { this.brazos.forEach((h, i) => h.quaternion.copy(this.quietos[i])); this.quietos = null; } this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce(); this.cubre(dt, L, LD);
     this.arma.localToWorld(this.v[0].set(...f.base)); this.arma.localToWorld(this.v[1].set(...f.punta));
     for (const m of this.brillan) m.emissiveIntensity = 2.6 * this.brasa; this.uBrasa.value = this.brasa;
-    for (const t of this.trozos) t.paso(dt); this.capa?.paso(dt);
+    for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt);
+    if (L?.muerto && dt > 0) { this.espera -= dt; if (this.espera <= 0) this.desploma(-L.dir, dt); else this.previo = this.puntos(); }
   }
   lugar(h, o = new T.Vector3()) { return h.getWorldPosition(o); }
-  // separa una zona: copia su malla ya posada, la oculta en el cuerpo y tapa los dos lados con carne
-  corta(zona, dir, bote) {
-    if (zona === 'torso') this.capa?.suelta();
-    const k = ZONAS.indexOf(zona), h = this.raiz[k], c = this.lugar(h), v = new T.Vector3(), n = new T.Vector3(), ya = this.uCorte.value.toArray(), grupo = new T.Group(), caja = new T.Box3(), borde = new T.Vector3(); let nb = 0; this.g.updateMatrixWorld(true);
+  // separa una zona por el plano que barre la hoja: cada punto guarda su distancia a él, el cuerpo pinta un lado y el trozo el otro
+  // shortcut: un solo tajo por muerte, el siguiente borra al anterior; si algún día hay dos seguidos, guardar el máximo de ambos
+  corta(zona, dir, bote, tajo) {
+    if (zona === 'torso') this.capa?.suelta(); this.g.updateMatrixWorld(true);
+    const C = CORTES[zona], busco = n => Object.values(this.hueso).find(b => b.name.endsWith(n)), lejos = n => tajo ? this.lugar(busco(n)).distanceTo(tajo.p) : 0, otra = zona === 'pierna' && lejos('RightLeg') < lejos('LeftLeg'), fila = C.fila.map(n => busco(otra ? n.replace('Left', 'Right') : n)), P = fila.map(h => this.lugar(h));
+    // el punto de la fila más cercano al mordisco, dentro del margen
+    const L = P.slice(1).map((p, i) => p.distanceTo(P[i])), total = L.reduce((a, b) => a + b, 0); let s = (C.margen[0] + C.margen[1]) / 2 * total; if (tajo) { let m = 9, va = 0; for (let i = 0; i < L.length; i++) { const l = new T.Line3(P[i], P[i + 1]), u = l.closestPointToPointParameter(tajo.p, true), d = l.at(u, new T.Vector3()).distanceTo(tajo.p); if (d < m) { m = d; s = va + u * L[i]; } va += L[i]; } } s = T.MathUtils.clamp(s, C.margen[0] * total, C.margen[1] * total);
+    let k = 0; while (k < L.length - 1 && s > L[k]) s -= L[k++]; const eje = P[k + 1].clone().sub(P[k]).normalize(), c = P[k].clone().addScaledVector(eje, s), n = tajo ? tajo.n.clone() : eje.clone().add(new T.Vector3(dir * .25, 0, .15)).normalize(); if (n.dot(eje) < 0) n.negate(); const ang = n.angleTo(eje), tope = { cabeza: .5, pierna: .3 }[zona] || .65; if (ang > tope) n.lerpVectors(eje, n, Math.sin(tope) / Math.sin(ang) * .8).normalize(); // más tumbado que eso, la hoja rajaría a lo largo
+    const va = new Set(), gozne = new Set(fila.slice(0, k + 1)); fila[k + 1].traverse(b => va.add(b)); if (zona === 'torso') { va.add(this.arma); for (const b of Object.values(this.hueso)) if (/^(falda|cadena)_/.test(b.name)) gozne.add(b); }
+    const v = new T.Vector3(), bordes = [], medido = new Map(), caja = new T.Box3();
     for (const o of this.mallas) {
-      const g = o.geometry, z = g.attributes.aZona.array, ix = g.index.array, mp = new Map(), I = [], P = [], N = [], U = [], S = [], D = [i => z[i * 4 + k] > .5, i => ya.some((y, j) => y && z[i * 4 + j] > .5)];
-      const mundo = (i, o3) => o.applyBoneTransform(i, o3).applyMatrix4(o.matrixWorld);
-      for (let t = 0, fin = g.userData.cuerpo ?? ix.length; t < fin; t += 3) {
-        const d = +D[0](ix[t]) + D[0](ix[t + 1]) + D[0](ix[t + 2]); if (!d || D[1](ix[t])) continue;
-        if (d < 3) { if (nb < 400) { borde.add(mundo(ix[t], v.fromBufferAttribute(g.attributes.position, ix[t]))); nb++; } continue; }
-        for (let e = 0; e < 3; e++) { const i = ix[t + e]; if (!mp.has(i)) { mp.set(i, P.length / 3); v.fromBufferAttribute(g.attributes.position, i); n.fromBufferAttribute(g.attributes.normal, i).add(v); mundo(i, v); mundo(i, n).sub(v).normalize(); v.sub(c); caja.expandByPoint(v); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); U.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i)); S.push(...g.attributes.aPiel.array.subarray(i * 4, i * 4 + 4)); } I.push(mp.get(i)); }
-      }
-      if (!I.length) continue; const s = new T.BufferGeometry(); s.setAttribute('position', new T.Float32BufferAttribute(P, 3)); s.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); s.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); s.setAttribute('aPiel', new T.Float32BufferAttribute(S, 4)); s.setIndex(I); const m = new T.Mesh(s, o.userData.limpio); m.castShadow = m.receiveShadow = true; grupo.add(m);
+      const { position: X, skinIndex: J, skinWeight: W, aCorte } = o.geometry.attributes, hs = o.skeleton.bones, tipo = hs.map(b => va.has(b) ? 2 : gozne.has(b) ? (zona === 'pierna' || zona === 'brazo') && b !== fila[k] ? 3 : 1 : 0), f = aCorte.array, real = new Uint8Array(X.count), M = o.matrixWorld;
+      for (let i = 0; i < X.count; i++) { let a = 0, g = 0, antes = 0; for (let q = 0; q < 4; q++) { const w = W.getComponent(i, q), z = w && tipo[J.getComponent(i, q)]; if (z === 2) a += w; else if (z) { g += w; if (z === 3) antes += w; } } if (a + g < .5) { f[i] = -.1; continue; } if (!g) { f[i] = .1; continue; } o.applyBoneTransform(i, v.fromBufferAttribute(X, i)).applyMatrix4(M); if (antes > (a + g) / 2 && v.distanceTo(P[k]) > C.r * 1.3 * this.f.escala) { f[i] = -.1; continue; } /* con la rodilla doblada el plano también cruza el muslo: ese no se corta */ const d = v.sub(c).dot(n); real[i] = a > .5 && d < .004 ? 0 : 1; f[i] = a > .5 ? Math.max(d, .004) : d || 1e-5; }
+      aCorte.needsUpdate = true; medido.set(o, real);
     }
-    if (nb) borde.divideScalar(nb); else borde.copy(c); const eje = c.clone().sub(this.lugar(h.parent, v)).normalize(), r = GROSOR[k] * this.f.escala;
-    const a = munon(r, eje); a.position.copy(borde); this.scene.add(a); a.updateMatrixWorld(true); h.parent.attach(a); this.heridas.push({ g: a, eje, zona }); // en el cuerpo
-    const b = munon(r, eje.clone().negate(), .4); b.position.copy(borde).sub(c); grupo.add(b);
-    const medio = caja.getSize(new T.Vector3()).multiplyScalar(.5), cen = caja.getCenter(new T.Vector3()), p = new T.Group(); if (zona === 'cabeza') cen.set(0, .09, 0); grupo.position.copy(cen).negate(); p.add(grupo); p.position.copy(c).add(cen); this.scene.add(p); this.uCorte.value.setComponent(k, 1); for (const o of this.mallas) o.material = o.userData.corta;
-    const [vel, gir, R] = { cabeza: [[dir * 1.9, 3.5, .75], [3, 1.5, -dir * 9], .125], torso: [[dir * 1.15, 1.7, .5], [.5, .8, -dir * 3.2], 0], brazo: [[dir * 1.4, 2.9, .9], [4, 2, -dir * 8], 0], pierna: [[dir * 1.7, 1.6, .8], [2, 3, -dir * 7], 0] }[zona];
-    this.trozos.push(new Trozo(p, medio, new T.Vector3(...vel), new T.Vector3(...gir), R, bote)); return borde;
+    for (const m of this.m.children.concat(...this.m.children.map(q => q.children))) { const de = m.geometry?.userData.de; if (de) { const a = m.geometry.attributes.aCorte; de.forEach(([g, i], j) => { a.array[j] = g.attributes.aCorte.array[i]; }); a.needsUpdate = true; } } // la sombra junta lleva su copia
+    // el trozo: las mismas mallas y pesos, solo con sus triángulos y con huesos propios
+    const p = new T.Group(), copia = new Map(), esq = new Map(), caras = []; p.position.copy(zona === 'cabeza' ? this.lugar(this.cab).add(new T.Vector3(0, .09, 0)) : c);
+    for (const o of this.mallas) {
+      const g = o.geometry, f = g.attributes.aCorte.array, real = medido.get(o), ix = g.index.array, I = [];
+      for (let t = 0, fin = g.userData.cuerpo ?? ix.length; t < fin; t += 3) { const q = [ix[t], ix[t + 1], ix[t + 2]], d = (f[q[0]] > 0) + (f[q[1]] > 0) + (f[q[2]] > 0); if (!d) continue; I.push(...q); if (d < 3) for (let e = 0; e < 3; e++) { const a = q[e], b = q[(e + 1) % 3]; if ((zona === 'cabeza' || (real[a] && real[b])) && f[a] * f[b] < 0 && /* capuchas y barbas van enteras con la cabeza: su agujero no es plano */ bordes.length < 4000) bordes.push([o, a, b, f[a] / (f[a] - f[b])]); } }
+      if (!I.length) continue; const s = new T.BufferGeometry(); for (const n of ['position', 'normal', 'uv', 'tangent', 'skinIndex', 'skinWeight', 'aPiel', 'aCorte']) if (g.attributes[n]) s.setAttribute(n, g.attributes[n]); s.setIndex(I); caras.push([o, s, I]);
+    }
+    p.updateMatrixWorld(true); const inv = p.matrixWorld.clone().invert();
+    for (const [o, s, I] of caras) {
+      if (!esq.has(o.skeleton)) esq.set(o.skeleton, new T.Skeleton(o.skeleton.bones.map(b => { if (!copia.has(b)) { const q = new T.Bone(); q.name = b.name; q.matrixAutoUpdate = false; q.matrix.multiplyMatrices(inv, b.matrixWorld); copia.set(b, q); p.add(q); } return copia.get(b); }), o.skeleton.boneInverses));
+      const m = new T.SkinnedMesh(s, o.userData.trozo[0]); m.customDepthMaterial = o.userData.trozo[1]; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; p.add(m); m.bind(esq.get(o.skeleton), o.bindMatrix); m.userData.prestada = true; if (zona !== 'torso') for (let i = 0; i < I.length; i += 7) caja.expandByPoint(o.applyBoneTransform(I[i], v.fromBufferAttribute(o.geometry.attributes.position, I[i])).applyMatrix4(o.matrixWorld));
+    }
+    this.scene.add(p); p.updateMatrixWorld(true);
+    // la carne ocupa justo la sección que ha dejado la hoja
+    const w = new T.Vector3(), puntos = bordes.map(([o, a, b, t]) => { const X = o.geometry.attributes.position; o.applyBoneTransform(a, v.fromBufferAttribute(X, a)); o.applyBoneTransform(b, w.fromBufferAttribute(X, b)); return v.lerp(w, t).applyMatrix4(o.matrixWorld).sub(c).clone(); }), r = C.r * this.f.escala;
+    const a = munon(r, n, 1, puntos); a.position.copy(c); this.scene.add(a); a.updateMatrixWorld(true); fila[k].attach(a); this.heridas.push({ g: a, eje: n, zona });
+    const b = munon(r, n.clone().negate(), .4, puntos); b.position.copy(c); this.scene.add(b); b.updateMatrixWorld(true); copia.get(fila[k]).attach(b);
+    for (const o of this.mallas) o.material = o.userData.corta; this.sin = { cabeza: [3], brazo: k ? [6] : [5, 6], pierna: (otra ? [16, 17] : [12, 13]).concat(k ? [] : otra ? 15 : 11) }[zona] || [];
+    const [vel, gir, R] = { cabeza: [[dir * 1.7, 3.2, .7], [3, 1.5, -dir * 9], .125], torso: [[dir * 1.3, 1.2, .25]], brazo: [[dir * 1.2, 2.4, .8], [4, 2, -dir * 8], 0], pierna: [[dir * 1.1, 1.1, .7], [2, 3, -dir * 6], 0] }[zona], V = new T.Vector3(...vel).addScaledVector(n, .5);
+    if (zona === 'torso') { const q = this.puntos(), m = new Muneco(q, { vivos: ALTOS, esc: this.f.escala, arma: this.filoLargo(), vel: q.map(x => V.clone().add(new T.Vector3(-dir * (c.y - x.y) * 1.6, 0, 0))) }); m.viste([...copia]); this.trozos.push(new TrozoVivo(p, m, bote)); }
+    else { const medio = caja.getSize(new T.Vector3()).multiplyScalar(.5), cen = caja.getCenter(new T.Vector3()); if (zona !== 'cabeza') { const m = new T.Matrix4().makeTranslation(p.position.clone().sub(cen)); p.position.copy(cen); for (const h of p.children) if (h.isBone) h.matrix.premultiply(m); p.updateMatrixWorld(true); } this.trozos.push(new Trozo(p, medio, V, new T.Vector3(...gir), R, bote)); }
+    return c;
   }
   // maza: la cabeza no sale volando, desaparece en trozos
-  revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); return p; }
-  entero() { this.para = [0, 0]; this.emp = this.empV = this.cede = 0; this.capa?.ata(); this.uCorte.value.set(0, 0, 0, 0); for (const o of this.mallas) o.material = o.userData.limpio; for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = this.barre = 0; this.brasa = 1; }
+  revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); suelta(g); return p; }
+  entero() { this.para = [0, 0]; this.emp = this.empV = this.cede = 0; this.capa?.ata(); if (this.muneco) { for (const b of Object.values(this.hueso)) b.matrixWorldAutoUpdate = true; this.g.updateMatrixWorld(true); } this.muneco = this.previo = this.sin = null; for (const o of this.mallas) o.material = o.userData.limpio; for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) suelta(g); this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = this.barre = 0; this.brasa = 1; }
 }
