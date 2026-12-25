@@ -1,6 +1,6 @@
 // La sala del trono: tercer escenario, para el último rival. Geometría y luz horneadas en Blender (herramientas/trono.py); comparte texturas, luces y suelo reflectante con el foso.
 import * as T from '../vendor/three.module.min.js';
-import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js';
+import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js'; import { ESLABON } from './sombra.js';
 const YD = 1.2, ZD = -7.3, ZF = -10.3, COLG = [[-2.3, 2.15, -4.7, .46], [2.3, 2.15, -4.7, .46], [-2.15, 2.85, -7.6, .36], [2.15, 2.85, -7.6, .36]]; // las mismas cifras que trono.py; braseros: x, base, z, radio
 
 export async function creaTrono(scene, carga, foso) {
@@ -27,7 +27,7 @@ export async function creaTrono(scene, carga, foso) {
   // ---- braseros colgantes: la lámina proyectada de frente sobre un cuenco torneado; se balancean con los golpes ----
   const PE = [[.001, 0], [.41, 0], [.41, .06], [.37, .09], [.5, .13], [.72, .29], [.87, .5], [.93, .67], [.96, .8], [.97, .9], [1, .93], [1, .97], [.93, .98], [.88, .84], [.6, .8], [.001, .82]], cuenco = new T.LatheGeometry(PE.map(p => new T.Vector2(...p)), 48);
   { const p = cuenco.attributes.position, u = cuenco.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (244 + 235 * p.getX(i)) / 490, 1 - (286 - 243 * p.getY(i) + 27 * Math.abs(p.getZ(i))) / 310); }
-  const esl = new T.TorusGeometry(.03, .008, 6, 10).scale(1, 1.5, 1), o3 = new T.Object3D(), Y = new T.Vector3(0, 1, 0), ascua = new T.MeshBasicMaterial({ color: new T.Color(2.2, .5, .08) });
+  const esl = new T.TorusGeometry(.03, .008, ...ESLABON).scale(1, 1.5, 1), o3 = new T.Object3D(), Y = new T.Vector3(0, 1, 0), ascua = new T.MeshBasicMaterial({ color: new T.Color(2.2, .5, .08) });
   const cadenas = COLG.map(([x, y, z, r], k) => { const alto = 8.2, l = alto - y - r * 3.1, c = cadena(g, hierro, x, alto, z, l, k); c.q.children[1].visible = false; // el garfio lo sustituye el cuenco
     const b = new T.Group(); b.position.y = y - alto; const v = new T.Mesh(cuenco, bronce), aro = new T.Mesh(new T.TorusGeometry(r * .2, r * .035, 8, 20), hierro), brasa = new T.Mesh(new T.CircleGeometry(r * .86, 24).rotateX(-Math.PI / 2), ascua); v.scale.setScalar(r); v.castShadow = k < 2; aro.position.y = r * 2.95; brasa.position.y = r * .86; b.add(v, aro, brasa);
     const n = Math.round(r * 2.05 / .072), im = new T.InstancedMesh(esl, hierro, n * 3); for (let a = 0; a < 3; a++) { const an = a * 2.094 + .52, p0 = new T.Vector3(Math.sin(an) * r, r * .95, Math.cos(an) * r), p1 = new T.Vector3(0, r * 2.78, 0), q = new T.Quaternion().setFromUnitVectors(Y, p1.clone().sub(p0).normalize()); for (let i = 0; i < n; i++) { o3.position.lerpVectors(p0, p1, (i + .5) / n); o3.quaternion.copy(q); o3.rotateY(i % 2 * Math.PI / 2); o3.scale.setScalar(p0.distanceTo(p1) / n / .072); o3.updateMatrix(); im.setMatrixAt(a * n + i, o3.matrix); } } im.frustumCulled = false; b.add(im);

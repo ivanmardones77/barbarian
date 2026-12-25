@@ -1,6 +1,6 @@
 // La cripta inundada: segundo escenario. Geometría y luz horneadas en Blender (herramientas/cripta.py); comparte texturas, luces y suelo reflectante con el foso.
 import * as T from '../vendor/three.module.min.js';
-import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js'; import { audio } from './audio.js';
+import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js'; import { ESLABON } from './sombra.js'; import { audio } from './audio.js';
 const ZF = -5, ARCOS = [-4.55, -1.75, 4.6], ANT = [1.4, 2.35, ZF + 1.0]; // las mismas cifras que cripta.py
 
 export async function creaCripta(scene, carga, foso) {
@@ -26,7 +26,7 @@ export async function creaCripta(scene, carga, foso) {
   for (const s of [-1, 1]) { const f = new T.Mesh(new T.PlaneGeometry(2.8, 3.1), claro); f.position.set(s * 8.2, 1.5, 0); f.rotation.y = -s * Math.PI / 2; g.add(f); }
 
   // ---- cadenas: unas cuelgan y otras van de pilar a pilar ----
-  const hc = std({ color: 0x4c4a44, roughness: .45, metalness: .9 }), cadenas = [[-3.3, 6.4, -3.4, 3.0], [-.9, 6.2, -3.0, 2.0], [.35, 6.6, -2.6, 3.1], [2.35, 6.3, -3.2, 2.3], [4.3, 6.2, -2.7, 2.9]].map((d, k) => cadena(g, hc, ...d, k)), o = new T.Object3D(), esl = new T.TorusGeometry(.05, .013, 6, 12).scale(1, 1.55, 1);
+  const hc = std({ color: 0x4c4a44, roughness: .45, metalness: .9 }), cadenas = [[-3.3, 6.4, -3.4, 3.0], [-.9, 6.2, -3.0, 2.0], [.35, 6.6, -2.6, 3.1], [2.35, 6.3, -3.2, 2.3], [4.3, 6.2, -2.7, 2.9]].map((d, k) => cadena(g, hc, ...d, k)), o = new T.Object3D(), esl = new T.TorusGeometry(.05, .013, ...ESLABON).scale(1, 1.55, 1);
   const comba = (a, b, c) => { const L = Math.ceil(a.distanceTo(b) * (1 + c * .35) / .118), im = new T.InstancedMesh(esl, hc, L), p = i => a.clone().lerp(b, i / L).add(new T.Vector3(0, -4 * c * (i / L) * (1 - i / L), 0)); for (let i = 0; i < L; i++) { o.position.copy(p(i + .5)); o.up.set(0, 0, 1); o.lookAt(p(i + 1)); o.rotateX(Math.PI / 2); o.rotateY(i % 2 * Math.PI / 2); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } im.frustumCulled = false; g.add(im); };
   comba(new T.Vector3(-.35, 3.75, ZF + .55), new T.Vector3(1.0, 3.5, ZF + .85), .55); comba(new T.Vector3(1.8, 3.5, ZF + .85), new T.Vector3(3.1, 3.75, ZF + .55), .6); comba(new T.Vector3(-3.15, 3.75, ZF + .55), new T.Vector3(-.35, 3.75, ZF + .55), .8);
 

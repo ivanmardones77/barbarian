@@ -1,6 +1,6 @@
 // El puente de lava: escenario al aire libre. Geometría y luz horneadas en Blender (herramientas/puente.py); el volcán es la lámina de Ivan sin primer plano (herramientas/puente_tex.py).
 import * as T from '../vendor/three.module.min.js';
-import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js';
+import { RUIDO } from './ruido.glsl.js'; import { cadena, rastrillos } from './arena.js'; import { ESLABON } from './sombra.js';
 const YL = -2.6, ZB = -3.5, POSTES = [-5.0, -2.9, -.8, 1.3, 3.4, 5.2]; // las mismas cifras que puente.py
 
 export async function creaPuente(scene, carga, foso) {
@@ -36,7 +36,7 @@ export async function creaPuente(scene, carga, foso) {
   const o3 = new T.Object3D(), Z = new T.Vector3(1, 0, 0), esl = [];
   for (let i = 0; i < POSTES.length - 1; i++) { if (i === 1 || i === 2) { const s = i === 1 ? 0 : 1, x = POSTES[i + s]; for (let j = 0; j < 9; j++) esl.push([new T.Vector3(x + (s ? -1 : 1) * (.17 + j * .018), .82 - j * .088, ZB + .32), new T.Vector3(.15, -1, 0)]); continue; } // el poste roto dejó las suyas colgando
     const a = POSTES[i] + .13, b = POSTES[i + 1] - .13, n = Math.round((b - a) * 1.12 / .088), p = t => new T.Vector3(a + (b - a) * t, .85 - .46 * (1 - (2 * t - 1) ** 2), ZB + .32); for (let j = 0; j < n; j++) esl.push([p((j + .5) / n), p((j + 1) / n).sub(p(j / n))]); }
-  const bar = new T.InstancedMesh(new T.TorusGeometry(.04, .011, 6, 10).scale(1.5, 1, 1), hierro, esl.length); esl.forEach(([p, d], i) => { o3.position.copy(p); o3.quaternion.setFromUnitVectors(Z, d.normalize()); o3.rotateX(i % 2 * Math.PI / 2); o3.updateMatrix(); bar.setMatrixAt(i, o3.matrix); }); bar.frustumCulled = false; g.add(bar);
+  const bar = new T.InstancedMesh(new T.TorusGeometry(.04, .011, ...ESLABON).scale(1.5, 1, 1), hierro, esl.length); esl.forEach(([p, d], i) => { o3.position.copy(p); o3.quaternion.setFromUnitVectors(Z, d.normalize()); o3.rotateX(i % 2 * Math.PI / 2); o3.updateMatrix(); bar.setMatrixAt(i, o3.matrix); }); bar.frustumCulled = false; g.add(bar);
   const cadenas = [[-1.55, 7.4, -4.3, 3.1], [.35, 7.8, -4.0, 4.3], [2.1, 7.6, -5.0, 3.3], [-5.0, 7.2, -4.6, 2.6], [5.0, 7.6, -4.2, 3.0]].map((d, k) => cadena(g, hierro, ...d, k));
   { const c = cadenas[0], b = new T.Group(); c.q.children[1].visible = false; b.position.y = -3.1; const bz = (r, y, t = .022) => { const m = new T.Mesh(new T.TorusGeometry(r, t, 6, 24).rotateX(Math.PI / 2), hierro); m.position.y = y; b.add(m); }; for (const y of [-.32, -.68, -1.08, -1.46]) bz(.36, y); bz(.07, 0, .016); // jaula de la lámina P03
     const vs = [], tubo = pts => vs.push(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)), false, 'catmullrom', .1), 14, .016, 5)); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, s = Math.sin(a), k = Math.cos(a); tubo([[s * .36, -.3, k * .36], [s * .36, -1.46, k * .36], [s * .2, -1.74, k * .2], [0, -1.86, 0]]); if (i % 4 === 0) tubo([[0, -.05, 0], [s * .36, -.32, k * .36]]); }

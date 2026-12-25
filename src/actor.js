@@ -1,6 +1,6 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
+import { sombraLigera } from './sombra.js'; import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
@@ -41,7 +41,7 @@ export class Actor {
     this.mats = []; this.trozos = []; this.heridas = []; this.uSangre = { value: 0 }; this.uFilo = { value: 0 }; this.uTajo = { value: [0, 1, 2].map(() => new T.Vector4()) }; this.uPlano = { value: [0, 1, 2].map(() => new T.Vector3(0, 1, 0)) }; this.nt = 0; let H = 0; for (const o of this.mallas) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; H = Math.max(H, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }
     this.H = H;
     for (const o of this.mallas) {
-      const lod = o.geometry, corte = lod.userData.cuerpo; if (corte) { lod.setDrawRange(0, corte); o.onBeforeShadow = () => lod.setDrawRange(corte, Infinity); o.onAfterShadow = () => lod.setDrawRange(0, corte); } // las luces dibujan la versión ligera que va detrás en el índice (sombra.py)
+      sombraLigera(o);
       o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const { skinIndex: J, skinWeight: W, position: P } = o.geometry.attributes, z = new Float32Array(P.count * 4), pi = new Float32Array(P.count * 4), hs = o.skeleton.bones;
       for (let i = 0; i < P.count; i++) { pi.set([P.getX(i) / H, P.getY(i) / H, P.getZ(i) / H], i * 4); for (let k = 0; k < 4; k++) { const b = hs[J.getComponent(i, k)], p = W.getComponent(i, k); if (!p) continue; for (let n = 0; n < 4; n++) if (this.zona[n].has(b)) z[i * 4 + n] += p; if (b === this.arma) pi[i * 4 + 3] += p; } }
       o.geometry.setAttribute('aZona', new T.BufferAttribute(z, 4)); o.geometry.setAttribute('aPiel', new T.BufferAttribute(pi, 4)); const limpio = o.material.clone();

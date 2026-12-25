@@ -1,12 +1,12 @@
 // El foso: geometría y luz rebotada vienen horneadas de Blender (herramientas/arena.py).
 import * as T from '../vendor/three.module.min.js';
-import { RUIDO } from './ruido.glsl.js';
+import { RUIDO } from './ruido.glsl.js'; import { sombraLigera, ESLABON } from './sombra.js';
 const ESC = 4 * Math.PI; // la escala de arena.py; por pi porque three divide la irradiancia
 export const H = 2.1, ZF = -4.2, XL = 5.5, BRASEROS = [[-2.35, -2.55], [2.35, -2.55]];
 
 // cadena con garfio: péndulo que se agita con los golpes
 export function cadena(g, hierro, x, y, z, l, k) {
-  const o3 = new T.Object3D(), q = new T.Group(), n = l / .118 | 0, im = new T.InstancedMesh(new T.TorusGeometry(.05, .013, 6, 12).scale(1, 1.55, 1), hierro, n); for (let i = 0; i < n; i++) { o3.position.set(0, -i * .118, 0); o3.rotation.set(0, i % 2 * Math.PI / 2, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); } im.frustumCulled = false;
+  const o3 = new T.Object3D(), q = new T.Group(), n = l / .118 | 0, im = new T.InstancedMesh(new T.TorusGeometry(.05, .013, ...ESLABON).scale(1, 1.55, 1), hierro, n); for (let i = 0; i < n; i++) { o3.position.set(0, -i * .118, 0); o3.rotation.set(0, i % 2 * Math.PI / 2, 0); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); } im.frustumCulled = false;
   const f = new T.Mesh(new T.TorusGeometry(.13, .02, 8, 18, Math.PI * 1.35), hierro); f.position.y = -n * .118 - .1; f.rotation.z = Math.PI * .85; q.add(im, f); q.position.set(x, y, z); g.add(q); let a = .05 * (k % 2 ? 1 : -1), v = 0, b = 0, w = 0;
   return { q, paso(t, dt, agita) { v += (-9.8 / l * a - v * .25 + Math.sin(t * .6 + l * 5) * .05 + (Math.random() - .5) * agita * 26) * dt; a += v * dt; w += (-9.8 / l * b - w * .3 + (Math.random() - .5) * agita * 20) * dt; b += w * dt; q.rotation.set(b, 0, a); } };
 }
@@ -38,7 +38,7 @@ export async function creaArena(scene, carga) {
   const publico = [];
   glb.scene.updateMatrixWorld(true);
   glb.scene.traverse(o => { if (!o.isMesh) return; const q = o.geometry.clone().applyMatrix4(o.matrixWorld); if (o.material.name.startsWith('publico')) { publico.push([+(o.name + o.parent.name).match(/publico(\d)/)[1], o.material.name, q]); return; }
-    const m = new T.Mesh(q, M[o.material.name]); m.receiveShadow = true; m.castShadow = ['bronce', 'hierro'].includes(o.material.name); m.name = o.material.name; if (m.name === 'losas') m.layers.set(1); g.add(m); }); // capa 1: el suelo no sale en su propio reflejo
+    const m = new T.Mesh(q, M[o.material.name]); m.receiveShadow = true; m.castShadow = ['bronce', 'hierro'].includes(o.material.name); m.name = o.material.name; sombraLigera(m); if (m.name === 'losas') m.layers.set(1); g.add(m); }); // capa 1: el suelo no sale en su propio reflejo
 
   // ---- público: orcos en la grada, un solo dibujo por pose ----
   const luzGrada = s => { s.uniforms.uT = uni.uT; s.uniforms.uAnimo = uni.uAnimo; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT,uAnimo;').replace('#include <begin_vertex>', `#include <begin_vertex>
