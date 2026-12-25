@@ -11,8 +11,8 @@ addEventListener('pagehide', () => marca('')); document.addEventListener('visibi
 let modo = lee('barbarianLigero'); export const ligero = { get activo() { return modo === 'si' || reciente(modo); }, get puesto() { return reciente(modo); }, get auto() { return modo !== 'no'; }, pon(v) { guarda('barbarianLigero', modo = v); } };
 const crudo = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, abre = window.createImageBitmap?.bind(window);
 let cola = Promise.resolve(); const turno = f => { const p = cola.then(f); cola = p.catch(() => {}); return p; };
-if (MOVIL && abre) window.createImageBitmap = (b, o) => turno(async () => { // GLTFLoader también pasa por aquí
-  const m = await abre(b, o), n = Math.max(m.width, m.height) <= (MINIMO ? 256 : 512) ? 0 : MINIMO ? 2 : 1; if (!n) return m;
+if (MOVIL && abre) window.createImageBitmap = (b, o) => turno(async () => { // GLTFLoader también pasa por aquí; en la web las texturas ya vienen a la mitad (paquete.py)
+  const m = await abre(b, o), g = Math.max(m.width, m.height), n = window.PAQUETES ? +(MINIMO && g > 256) : g <= (MINIMO ? 256 : 512) ? 0 : MINIMO ? 2 : 1; if (!n) return m;
   const q = await abre(m, { ...crudo, resizeWidth: m.width >> n, resizeHeight: m.height >> n, resizeQuality: 'high' }); m.close(); return q;
 });
 // a un ImageBitmap no se le puede dar la vuelta al subirlo: se gira al abrirlo

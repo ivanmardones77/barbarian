@@ -21,8 +21,8 @@ const cam = new T.PerspectiveCamera(32, 1, .1, 90), post = creaPost(r), U = post
 const RIVALES = ['orco', 'verdugo', 'veterano', 'duelista'], PRIMERO = Math.max(0, RIVALES.indexOf(new URLSearchParams(location.search).get('rival'))), LUGAR = new URLSearchParams(location.search).get('lugar') === 'puente' ? 3 : null; // orden de la escalera; ?rival=verdugo empieza en él
 const ruta = n => window.RECURSOS?.[n] || '../arte/' + n;
 let fila = Promise.resolve(); const trae = f => { const p = fila.then(f); fila = p.catch(() => {}); return p; }; // en el móvil, un modelo cada vez
-// el modelo trae el pelo y el cuerpo dos veces: enteros para el PC y ligeros para el móvil (melena.py y lod.py)
-const SOBRA = (new URLSearchParams(location.search).get('pelo') ?? (MOVIL ? 'malla' : 'tira')) === 'malla' ? /^(tira|pc) / : /^(malla|movil) /;
+// el modelo trae el pelo y el cuerpo dos veces: enteros para el PC y ligeros para el móvil (melena.py y lod.py); en la web cada equipo ya baja solo lo suyo (paquete.py)
+const SOBRA = ((window.PAQUETES ? null : new URLSearchParams(location.search).get('pelo')) ?? (MOVIL ? 'malla' : 'tira')) === 'malla' ? /^(tira|pc) / : /^(malla|movil) /;
 const gl = new GLTFLoader(), tl = new T.TextureLoader(), pieza = async p => { piezas[1]++; const x = await p; avance(.62 + .22 * ++piezas[0] / piezas[1], 'Despertando a los luchadores'); return x; }, piezas = [0, 0], carga = { glb: n => pieza((MOVIL ? trae : f => f())(() => fetch(ruta(n)).then(r => window.RECURSOS ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))) : r).then(r => r.arrayBuffer()).then(b => gl.parseAsync(b, '')).then(g => { if (MOVIL) sueltaImagenes(r, g.scene); return g; }))), tex: async (n, color) => { const gira = /estandarte|huesos|frente|candelabro|fondo/.test(n), t = await pieza(MOVIL ? textura(ruta(n), gira) : tl.loadAsync(ruta(n))); t.flipY = gira; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; if (/frente/.test(n)) t.wrapS = t.wrapT = T.ClampToEdgeWrapping; if (color) t.colorSpace = T.SRGBColorSpace; return t; } };
 gl.register(({ json }) => ({ name: 'sobra', beforeRoot() { for (const m of json.meshes) m.primitives = m.primitives.filter(p => !SOBRA.test(json.materials?.[p.material]?.name)); } })); // antes de leer nada: sus texturas ni se abren
 
@@ -188,7 +188,7 @@ function bucle(ahora) {
   if (ligero.auto && ['entrada', 'listos', 'lucha'].includes(fase) && !cl.contains('pausa') && !document.hidden) { const f = ritmo(real, post.calidad ? 48 : 27); if (f) afloja(f); }
 }
 // ---- carga por pisos: lo común y el primer rival antes de jugar; cada rival siguiente baja durante la pelea y se construye con la victoria en pantalla ----
-const PAQ = window.PAQUETES, CREA = [null, creaCripta, creaTrono, creaPuente], sitio = n => LUGAR ?? FICHAS[RIVALES[n]].lugar, llegan = [], bajado = [], hechos = []; let alBajar = () => {}, taller, cub, cc, pm;
+const PAQ = window.PAQUETES?.[MOVIL ? 'movil' : 'pc'], CREA = [null, creaCripta, creaTrono, creaPuente], sitio = n => LUGAR ?? FICHAS[RIVALES[n]].lugar, llegan = [], bajado = [], hechos = []; let alBajar = () => {}, taller, cub, cc, pm;
 const paquete = i => llegan[i] ??= (PAQ ? baja(PAQ[i], p => { bajado[i] = p; alBajar(); }).then(R => { Object.assign(window.RECURSOS ??= {}, R); return R; }) : Promise.resolve({})).catch(e => { llegan[i] = null; throw e; });
 const suelta = R => { if (LUGAR === null) Object.values(R).forEach(URL.revokeObjectURL); };
 // los materiales se compilan en paralelo; el destino fija el espacio de color, igual que en el juego
