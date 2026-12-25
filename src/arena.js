@@ -1,5 +1,5 @@
 // El foso: geometría y luz rebotada vienen horneadas de Blender (herramientas/arena.py).
-import * as T from '../vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js'; import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { RUIDO } from './ruido.glsl.js'; import { sombraLigera, ESLABON } from './sombra.js';
 const ESC = 4 * Math.PI; // la escala de arena.py; por pi porque three divide la irradiancia
 export const H = 2.1, ZF = -4.2, XL = 5.5, BRASEROS = [[-2.35, -2.55], [2.35, -2.55]];
@@ -13,7 +13,9 @@ export function cadena(g, hierro, x, y, z, l, k) {
 // rastrillos de las puertas por las que entran los luchadores
 export function rastrillos(g, hierro) {
   const barra = new T.CylinderGeometry(.03, .03, 2.95, 8), punta = new T.ConeGeometry(.055, .2, 8).rotateX(Math.PI), trav = new T.BoxGeometry(.07, .08, 2.1);
-  return [-1, 1].map(s => { const p = new T.Group(); for (let i = 0; i < 9; i++) { const z = -.92 + i * .23, b = new T.Mesh(barra, hierro), q = new T.Mesh(punta, hierro); b.position.set(0, 1.58, z); q.position.set(0, .06, z); p.add(b, q); } for (const y of [.55, 1.3, 2.05, 2.7]) { const t = new T.Mesh(trav, hierro); t.position.y = y; p.add(t); } p.position.x = s * (XL + .34); p.traverse(o => o.castShadow = o.isMesh); g.add(p); return p; });
+  const e = [], pon = (q, y, z) => e.push(q.clone().translate(0, y, z)); for (let i = 0; i < 9; i++) { const z = -.92 + i * .23; pon(barra, 1.58, z); pon(punta, .06, z); } for (const y of [.55, 1.3, 2.05, 2.7]) pon(trav, y, 0);
+  const reja = mergeGeometries(e); // de una pieza: sueltos eran 44 dibujos por cuadro, y otros tantos en cada sombra
+  return [-1, 1].map(s => { const p = new T.Mesh(reja, hierro); p.position.x = s * (XL + .34); p.castShadow = true; g.add(p); return p; });
 }
 
 export async function creaArena(scene, carga) {
