@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.min.js';
 export const MOVIL = matchMedia('(pointer:coarse)').matches;
 // si la carga anterior no llegó al final es que el móvil se quedó sin memoria: esta vez, a un cuarto y sin adornos
 const marca = v => { try { return v === undefined ? localStorage.barbarianCarga : v ? localStorage.barbarianCarga = v : localStorage.removeItem('barbarianCarga'); } catch {} };
-export const MINIMO = MOVIL && !!marca(); if (MOVIL) marca('1'); export const aguanta = () => { if (!MINIMO) marca(''); };
+export const MINIMO = MOVIL && !!marca(); if (MOVIL) marca('1'); export const pesa = v => { if (MOVIL && !MINIMO) marca(v); }, aguanta = () => pesa(''); // y lo mismo mientras se construye el siguiente rival
 const crudo = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, abre = window.createImageBitmap?.bind(window);
 let cola = Promise.resolve(); const turno = f => { const p = cola.then(f); cola = p.catch(() => {}); return p; };
 if (MOVIL && abre) window.createImageBitmap = (b, o) => turno(async () => { // GLTFLoader también pasa por aquí

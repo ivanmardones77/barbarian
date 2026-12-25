@@ -6,16 +6,22 @@ const js = (await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, mi
 const html = fs.readFileSync('src/index.html', 'utf8'), tipo = f => ({ glb: 'application/gzip', webp: 'image/webp', woff2: 'font/woff2' })[f.split('.').pop()], b64 = f => `data:${tipo(f)};base64,${lee(f).toString('base64')}`;
 const SUELTOS = { FUENTE: 'cormorant-garamond.woff2', LOGO: 'logo.webp', PORTADA: 'portada.webp', VERTICAL: 'portada_vertical.webp', FRIA: 'espada_fria.webp', VIVA: 'espada_viva.webp' };
 const pon = (de, c) => Object.entries({ ...Object.fromEntries(Object.entries(SUELTOS).map(([k, f]) => [k, de(f)])), CODIGO: c }).reduce((h, [k, v]) => h.replace(`%${k}%`, () => v), html), mb = f => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
-fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../arte/' + f, `<script>${js}</script>`));
+// con doble clic (file:) el navegador no deja leer los datos sueltos: se salta al archivo que lo lleva todo dentro
+const salta = d => `<script>if(location.protocol==='file:')location.replace('${d}BARBARIAN.html')</script>`;
+fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../arte/' + f, `${salta('../')}<script>${js}</script>`));
 if (!process.argv.includes('rapido')) {
-  const R = [...['arena.glb', 'cripta.glb', 'trono.glb', 'barbaro.glb', 'orco.glb', 'verdugo.glb', 'veterano.glb'], ...fs.readdirSync('arte/tex').map(f => 'tex/' + f)];
+  const R = [...['arena.glb', 'cripta.glb', 'trono.glb', 'puente.glb', 'barbaro.glb', 'orco.glb', 'verdugo.glb', 'veterano.glb', 'duelista.glb'], ...['tex', 'puente'].flatMap(d => fs.readdirSync('arte/' + d).map(f => d + '/' + f))];
   fs.writeFileSync('BARBARIAN.html', pon(f => b64('arte/' + f), `<script>window.RECURSOS=${JSON.stringify(Object.fromEntries(R.map(f => [f, b64('arte/' + f)])))}</script><script>${js}</script>`));
-  // la web: portada al instante y lo pesado en un solo paquete, sin modelos ni animaciones de Mixamo sueltos en el repo
-  const datos = R.map(f => lee('arte/' + f)), indice = Buffer.from(JSON.stringify(R.map((f, i) => [f, tipo(f), datos[i].length]))), n = Buffer.alloc(4); n.writeUInt32LE(indice.length); const P = Buffer.concat([n, indice, ...datos]);
-  if (P.length > 95 * 2 ** 20) throw new Error('GitHub no admite archivos de más de 100 MB: parte el paquete');
-  fs.mkdirSync('web', { recursive: true }); fs.writeFileSync('web/datos.bin', P); const v = b => createHash('sha256').update(b).digest('hex').slice(0, 10); // el sello evita mezclar una web nueva con datos viejos del navegador
+  // la web: portada al instante y lo pesado en paquetes, sin modelos ni animaciones de Mixamo sueltos en el repo. El 0 es lo común; luego uno por rival con su escenario, en el orden de RIVALES
+  const DE = [/^orco\.glb/, /^(verdugo|cripta)\.glb|\/(campana|gargola|columna|sarcofago|antorcha|verja)/, /^(veterano|trono)\.glb|\/(pilar|trono_calavera|colgante|candelabro)/, /^(duelista|puente)\.glb|^puente\/|\/(estatua|rocalava)/], v = b => createHash('sha256').update(b).digest('hex').slice(0, 10); // el sello evita mezclar una web nueva con datos viejos del navegador
+  const lotes = [R.filter(f => !DE.some(d => d.test(f))), ...DE.map(d => R.filter(f => d.test(f)))]; lotes[2 + 1].push('tex/estandarte.webp'); // el trono lo comparte con el foso
+  fs.mkdirSync('web', { recursive: true }); const paquetes = lotes.map((fs_, k) => {
+    const datos = fs_.map(f => lee('arte/' + f)), indice = Buffer.from(JSON.stringify(fs_.map((f, i) => [f, tipo(f), datos[i].length]))), n = Buffer.alloc(4); n.writeUInt32LE(indice.length); const P = Buffer.concat([n, indice, ...datos]);
+    if (P.length > 95 * 2 ** 20) throw new Error('GitHub no admite archivos de más de 100 MB: parte el paquete');
+    fs.writeFileSync(`web/datos${k}.bin`, P); return { url: `web/datos${k}.bin?v=${v(P)}`, bytes: P.length };
+  });
   for (const f of Object.values(SUELTOS)) fs.copyFileSync('arte/' + f, 'web/' + f);
-  fs.writeFileSync('index.html', pon(f => `web/${f}?v=${v(fs.readFileSync('arte/' + f))}`, `<script>window.PAQUETE={url:"web/datos.bin?v=${v(P)}",bytes:${P.length}}</script><script>${js}</script>`));
-  console.log('BARBARIAN.html', mb('BARBARIAN.html'), '| web: index.html', mb('index.html'), '+ datos.bin', mb('web/datos.bin'));
+  fs.writeFileSync('index.html', pon(f => `web/${f}?v=${v(fs.readFileSync('arte/' + f))}`, `${salta('')}<script>window.PAQUETES=${JSON.stringify(paquetes)}</script><script>${js}</script>`));
+  console.log('BARBARIAN.html', mb('BARBARIAN.html'), '| web: index.html', mb('index.html'), '+ paquetes', paquetes.map(p => (p.bytes / 2 ** 20).toFixed(1)).join(' · '), 'MiB');
 }
 console.log('juego/index.html', (js.length / 1024).toFixed(0), 'KiB');

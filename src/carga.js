@@ -1,9 +1,12 @@
 // La pantalla de carga: la espada se pone al rojo con el progreso real
 const $ = i => document.getElementById(i), cl = document.body.classList, espera = ms => new Promise(r => setTimeout(r, ms));
 const CONSEJOS = [
+  'Pulsa bloqueo justo antes del golpe: desvías el acero y el rival queda abierto.',
+  'Con el rival abierto, contraataca: le quitas media vida. El segundo contraataque es una ejecución.',
+  'El golpe bajo no se bloquea: desvíalo o rueda. Su aviso es un anillo, no una estrella.',
   'El giro corta la cabeza si el filo llega justo al cuello: ni pegado ni lejos.',
   'Si te agachas, el golpe alto y el giro te pasan por encima.',
-  'Una patada rompe el bloqueo del rival y lo deja aturdido.',
+  'Una patada rompe el bloqueo del rival y lo deja aturdido. A ti también te lo pueden hacer.',
   'Cuando el rival se tambalea, vencido, tienes un instante para rematarlo.',
   'Cada remate corta por un sitio: alto y giro, la cabeza; medio, el torso; bajo, la pierna.',
   'El giro es lento. Si fallas, quedas vendido.',
@@ -32,13 +35,21 @@ export async function abre(blob) {
   for (const [nom, tipo, largo] of JSON.parse(await blob.slice(4, i).text())) { R[nom] = blob.slice(i, i + largo, tipo); i += largo; }
   if (i !== blob.size) throw new Error('paquete incompleto'); return R;
 }
+// lo bajado se queda en el navegador: la caché normal no guarda archivos tan grandes. Sin sitio o en privado, se baja y ya está
+const caja = () => caches.open('barbarian');
+export const barre = async urls => { try { const c = await caja(), q = urls.map(u => new URL(u, location).href); for (const k of await c.keys()) if (!q.includes(k.url)) await c.delete(k); } catch {} }; // versiones viejas
 export async function baja({ url, bytes }, alAvanzar) {
+  let b; try { b = await (await (await caja()).match(url))?.blob(); } catch {}
+  if (b?.size !== bytes) { b = await trae(url, bytes, alAvanzar); caja().then(c => c.put(url, new Response(b))).catch(() => {}); } alAvanzar(1);
+  return Object.fromEntries(Object.entries(await abre(b)).map(([n, b]) => [n, URL.createObjectURL(b)]));
+}
+async function trae(url, bytes, alAvanzar) {
   const corta = new AbortController(); let reloj; const vigila = () => { clearTimeout(reloj); reloj = setTimeout(() => corta.abort(new Error('la descarga se ha parado')), 25000); };
   try {
     vigila(); const r = await fetch(url, { signal: corta.signal }); if (!r.ok) throw new Error('descarga ' + r.status);
     const trozos = [], lee = r.body.getReader(); let van = 0;
     for (let t; !(t = await lee.read()).done;) { vigila(); trozos.push(t.value); van += t.value.length; alAvanzar(van / bytes); }
     if (van !== bytes) throw new Error('descarga incompleta');
-    return Object.fromEntries(Object.entries(await abre(new Blob(trozos))).map(([n, b]) => [n, URL.createObjectURL(b)]));
+    return new Blob(trozos);
   } finally { clearTimeout(reloj); }
 }

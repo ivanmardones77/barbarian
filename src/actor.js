@@ -1,11 +1,11 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { munon, Trozo } from './gore.js'; import { creaCuerpo, apunta, busca, blanco, cruce } from './choque.js'; import { GOLPES } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
+import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
     golpes: { alto: ['mandoble_slash', .22, .67], medio: ['mandoble_slash (3)', .52, .97], bajo: ['mandoble_slash (5)', .14, .53], giro: ['mandoble_high spin attack', .03, .355] }, vencido: ['mandoble_impact (5)', .25, .6], patada: ['mandoble_kick', .32, .70],
-    idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', bloqueado: ['mandoble_impact', 1.9], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
+    idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', firme: [.07, .15], bloqueado: ['mandoble_blocking', 1], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
     dano: { alto: ['mandoble_impact (3)', 1.5], medio: ['mandoble_impact', 1.3], bajo: ['mandoble_impact (4)', 1.1] }, muere: ['mandoble_death (2)', 'mandoble_death'], gana: 'gesto_being cocky', reta: 'mandoble_power up', especial: 'mandoble_high spin attack' },
   orco: { nombre: 'Uruk de brasa', lugar: 0, reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
     golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], patada: ['hacha_melee attack kick ver. 1', .3, .66],
@@ -16,11 +16,24 @@ export const FICHAS = {
 FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', lugar: 1, reto: 'Luchar contra el Verdugo', caido: 'Una cabeza más para el Verdugo. La cuchilla sigue esperando.', glb: 'verdugo.glb', estela: 0xe9dcc4, lava: false, punta: [.18, 1.3, 0], base: [.12, .45, 0], golpes: { ...FICHAS.orco.golpes, alto: ['hacha_melee attack horizontal', .54, .99], giro: ['hacha_melee attack horizontal', .54, .99] } };
 // lleva maza: remata aplastando, no corta
 FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', lugar: 2, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
+// ligera y a una mano; capa = altura del modelo en metros, voz = tono de sus gritos
+FICHAS.duelista = { ...FICHAS.orco, nombre: 'Duelista', lugar: 3, reto: 'Cruzar el puente', caido: 'Saludo, un tajo y silencio. La lava se queda con tu nombre.', pisa: .85, glb: 'duelista.glb', escala: .88, estela: 0xffd2b0, lava: false, voz: 1.45, remata: 'Acaba el duelo', capa: 2.1, punta: [-.1, 1.13, 0], base: [0, .32, 0],
+  golpes: { alto: ['esgrima_alto', .43, .8], medio: ['esgrima_medio', .32, .65], bajo: ['esgrima_bajo', .68, 1.01], giro: ['esgrima_giro', .03, .33] }, vencido: ['esgrima_vencida', .25, .6], patada: ['esgrima_patada', .5, .84],
+  idle: 'esgrima_guardia', anda: 'esgrima_paso', bloqueo: 'esgrima_parada', bloqueado: ['esgrima_parado', 1.9], agacha: 'esgrima_agachada',
+  dano: { alto: ['esgrima_herida_alto', 1.5], medio: ['esgrima_herida_medio', 1.5], bajo: ['esgrima_herida_bajo', 1.1] }, muere: ['esgrima_muere', 'esgrima_cae'], gana: 'esgrima_gana', reta: 'esgrima_saludo', especial: 'esgrima_giro' };
+FICHAS.orco.hombrera = 'der'; // va aquí para que no la hereden los demás: en el hombro de la cámara le tapaba la cara
+// carácter de cada rival en la pelea: multiplica lo que ya hace la IA de combate.js (pesos de golpe, reacción, lectura, castigo, amago, avisos y pausas), nunca los tiempos de los golpes
+FICHAS.orco.perfil = { pesos: { alto: 1.5, giro: 1.5, bajo: .7 }, aviso: 1.25, amago: 0 }; // bruto que enseña: golpes grandes, avisos largos y sin fintas
+FICHAS.verdugo.perfil = { pesos: { giro: 2.5, alto: 1.3 }, lee: 2, amago: .5 }; // decapitador: busca el cuello
+FICHAS.veterano.perfil = { pesos: { bloqueo: 2, bajo: 1.5 }, reac: 1.3, lee: 3, castiga: 1.2, calma: 1.2 }; // muralla: para, lee y castiga; hay que desviarle
+FICHAS.duelista.perfil = { pesos: { patada: 2, alto: 1.7, giro: 1.5, medio: 1.3, bajo: 1.5 }, aviso: .85, calma: .6, amago: 1.5, lee: 2.5, reac: 1.2, castiga: 1.2 }; // rápida: avisa menos, no para de atacar y amaga
+// parada según la altura del golpe: [cuánto suben los brazos, cuánto gira la hoja], en radianes; el bajo solo se para con el desvío
+const PARADA = { alto: [.5, .35], giro: [.42, .2], medio: [-.12, -.3], bajo: [-.5, -1.5] };
 const PQ = [new T.Vector3(), new T.Vector3(), new T.Vector3()], ARRIBA = new T.Vector3(0, 1, 0), EJE = new T.Vector3(), GIRO = new T.Quaternion(), PADRE = new T.Quaternion(), MM = new T.Matrix4();
 const ZONAS = ['cabeza', 'brazo', 'torso', 'pierna'], RAIZ = [/Head$/, /LeftForeArm$/, /Spine1$/, /LeftLeg$/], GROSOR = [.085, .06, .19, .085];
 
 export class Actor {
-  constructor(ficha, gltf, scene) {
+  constructor(ficha, gltf, scene, tela) {
     this.f = ficha; this.scene = scene; this.g = new T.Group(); this.m = gltf.scene; this.m.scale.setScalar(ficha.escala); this.g.add(this.m); scene.add(this.g);
     this.uCorte = { value: new T.Vector4() }; this.uBrasa = { value: 1 }; this.mallas = []; this.hueso = {}; this.m.traverse(o => { if (o.isBone) this.hueso[o.name] = o; if (o.isSkinnedMesh) this.mallas.push(o); });
     this.cab = Object.values(this.hueso).find(b => /Head$/.test(b.name)); this.caderas = Object.values(this.hueso).find(b => /Hips$/.test(b.name)); this.pecho = Object.values(this.hueso).find(b => /Spine2$/.test(b.name)); this.arma = this.hueso.Espada; this.pies = Object.values(this.hueso).filter(b => /ToeBase$/.test(b.name));
@@ -41,6 +54,7 @@ export class Actor {
       o.userData.limpio = limpio; o.material.onBeforeCompile = s => { lava(s); mancha(s); corta(s); }; const md = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); md.onBeforeCompile = corta; o.customDepthMaterial = md; this.mats.push(o.material, limpio);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (o.material[k]) o.material[k].anisotropy = 8;
     }
+    if (tela) this.capa = creaCapa(this, tela);
     this.brillan = this.mats.filter(m => m.emissiveMap);
     this.mix = new T.AnimationMixer(this.m); this.ac = {};
     // el arma viene animada suelta y se separaba al enlazar clips o recortar el avance: cuelga de la mano con el agarre de la guardia, que es el mismo en todos los clips
@@ -54,8 +68,13 @@ export class Actor {
       this.ac[c.name] = this.mix.clipAction(c);
     }
     // la hoja en el instante en que pega cada golpe, con los pies en el origen y mirando a +z: de ahí sale cuánto hay que corregir
-    this.cuerpo = creaCuerpo(this); this.lomo = ['Spine', 'Spine1', 'Spine2'].map(n => Object.values(this.hueso).find(b => b.name.endsWith(n))); this.tino = { k: [0, 0, 0], w: 0 }; this.filo = {}; this.g.position.set(0, 0, 0); this.g.rotation.y = 0;
+    this.cuerpo = creaCuerpo(this); this.lomo = ['Spine', 'Spine1', 'Spine2'].map(n => Object.values(this.hueso).find(b => b.name.endsWith(n))); this.tino = { k: [0, 0, 0], w: 0, dir: 1 }; this.emp = this.empV = this.cede = 0; this.filo = {}; this.g.position.set(0, 0, 0); this.g.rotation.y = 0;
     for (const [n, [c, , pega]] of [...Object.entries(ficha.golpes), ['para', [ficha.bloqueo, 0, 0]]]) { const a = this.ac[c]; a.reset().play(); a.time = pega; this.mix.update(0); this.g.updateMatrixWorld(true); this.filo[n] = [this.arma.localToWorld(new T.Vector3(...ficha.base)), this.arma.localToWorld(new T.Vector3(...ficha.punta)), this.lomo[1].getWorldPosition(new T.Vector3())]; a.stop(); }
+    const hu = e => Object.values(this.hueso).find(b => e.test(b.name)); this.brazos = [hu(/LeftShoulder$/), hu(/RightShoulder$/), mano]; this.para = [0, 0]; this.alto = null;
+    if (ficha.hombrera) { // media vuelta alrededor del pecho: giro y no espejo, así no invierte caras
+      const h = this.hueso.Hombrera, sk = this.mallas.find(m => m.skeleton.bones.includes(h)).skeleton, bind = b => sk.boneInverses[sk.bones.indexOf(b)].clone().invert(), z = new T.Vector3().setFromMatrixPosition(bind(hu(/LeftArm$/))).z, piv = new T.Object3D(), M = () => new T.Matrix4();
+      bind(this.brazos[1]).invert().multiply(M().makeTranslation(0, 0, z)).multiply(M().makeRotationY(Math.PI)).multiply(M().makeTranslation(0, 0, -z)).multiply(bind(this.brazos[0])).decompose(piv.position, piv.quaternion, piv.scale); this.brazos[1].add(piv); piv.add(h);
+    }
     this.x = 0; this.giro = null; this.vuelta = null; this.v = [new T.Vector3(), new T.Vector3()]; this.brasa = 1; this.toca(ficha.idle, { loop: true, fade: 0 });
   }
   toca(n, { t = 0, vel = 1, loop = false, fade = .16, sigue = false } = {}) {
@@ -74,7 +93,7 @@ export class Actor {
     else if (e.tipo === 'rodar') this.toca(f.rueda, { t: .2, vel: 1.55 / .9, fade: .08 });
     else if (e.tipo === 'impacto') { const [c, v] = f.dano[e.golpe] || f.dano.alto; /* el molinete que solo hiere */ this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'patada') { const [c, v] = f.dano.medio; this.toca(c, { vel: v, fade: .05 }); }
-    else if (e.tipo === 'bloqueo') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; }
+    else if (e.tipo === 'bloqueo' || e.tipo === 'desvio') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; this.alto = e.golpe; const q = PARADA[e.golpe]; if (q) this.para = [...q]; }
     else if (e.tipo === 'vencido') { const [c] = f.vencido; this.toca(c, { t: .05, vel: .8, fade: .1 }); }
     else if (e.tipo === 'muerte' || (e.tipo === 'remate' && e.corte !== 'cabeza')) this.toca(f.muere[0], { vel: 1.15, fade: .08 });
     else if (e.tipo === 'decapita' || e.tipo === 'remate') { this.toca(f.muere[1], { vel: 1, fade: .1 }); }
@@ -90,33 +109,49 @@ export class Actor {
     T0.w = 1; T0.dir = dir; const k = busca(prueba, [...T0.k], hueco, lejos - .7); T0.falta = prueba(k)[2]; this.g.updateMatrixWorld(true);
   }
   tuerce(solo) { // aplica la corrección a la pose ya animada: los pies avanzan y giran, la cintura inclina
-    const { k: [g, i, s], w, dir } = this.tino; if (w < .004) return; const th = -dir * g * w; this.g.position.x += dir * s * w; this.g.rotation.y += th; if (solo) this.lomo[0].updateWorldMatrix(true, false); else this.g.updateMatrixWorld(true);
-    this.recto = this.lomo.map(h => h.quaternion.clone()); EJE.set(0, 0, dir).applyAxisAngle(ARRIBA, th); GIRO.setFromAxisAngle(EJE, i * w / 3); for (const h of this.lomo) { h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); if (solo) h.updateWorldMatrix(false, false); else h.updateMatrixWorld(true); } if (solo) this.arma.updateWorldMatrix(true, false);
+    const { k: [g, i0, s], w, dir } = this.tino, i = i0 * w + this.emp + this.cede * .6; if (w < .004 && Math.abs(this.emp) + this.cede < .004) return; const th = -dir * g * w; this.g.position.x += dir * (s * w - this.emp * .5 - this.cede); this.g.rotation.y += th; if (solo) this.lomo[0].updateWorldMatrix(true, false); else this.g.updateMatrixWorld(true);
+    this.recto = this.lomo.map(h => h.quaternion.clone()); EJE.set(0, 0, dir).applyAxisAngle(ARRIBA, th); GIRO.setFromAxisAngle(EJE, i / 3); for (const h of this.lomo) { h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); if (solo) h.updateWorldMatrix(false, false); else h.updateMatrixWorld(true); } if (solo) this.arma.updateWorldMatrix(true, false);
   }
   // tajo en la piel: el plano que barre la hoja, guardado en la pose de reposo para que se mueva con el cuerpo
   marca(p, n, hueso, r = .13) { const o = this.mallas.find(m => m.skeleton.bones.includes(hueso)), sk = o.skeleton, M = MM.copy(sk.boneInverses[sk.bones.indexOf(hueso)]).invert().multiply(hueso.matrixWorld.clone().invert()), i = this.nt++ % 3, c = p.clone().applyMatrix4(M).divideScalar(this.H); this.uTajo.value[i].set(c.x, c.y, c.z, r / this.H / this.f.escala); this.uPlano.value[i].copy(n).transformDirection(M); }
+  // lleva los brazos y la hoja a la altura del golpe que viene, y los sacude al recibirlo
+  cubre(dt, L, LD) {
+    if (LD && ['aviso', 'anuncio', 'paso'].includes(LD.estado)) this.alto = LD.golpe; else if (!this.tb) this.alto = null;
+    const q = (L?.bloqueando || (this.tb > 0 && L?.estado === 'guardia')) && PARADA[this.alto] || [0, 0], k = 1 - Math.exp(-dt * 26); this.para = this.para.map((v, i) => v + (q[i] - v) * k);
+    const [b, m] = this.para, w = Math.max(0, this.emp) * 1.1; if (Math.abs(b) + Math.abs(m) + w < .01) return;
+    this.quietos = this.brazos.map(h => h.quaternion.clone()); EJE.set(0, 0, this.tino.dir); this.brazos.forEach((h, i) => { GIRO.setFromAxisAngle(EJE, i < 2 ? b + w : m); h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); h.updateMatrixWorld(true); });
+  }
+  // aguanta la guardia en un trozo del clip y vuelve a él tras encajar: entero en bucle, subía y bajaba 20 cm dos veces por segundo
+  firme([a, b]) { const t = this.nom === this.f.bloqueo ? this.act.time : a; return this.vaiven = t > b + .02 ? -.9 : t >= b ? -.12 : t <= a ? .12 : this.vaiven > 0 ? .12 : -.12; }
+  recula(h) { this.empV += h * 6; } // muelle del cuerpo: h>0 encaja hacia atrás, h<0 mete el hombro
+  // el golpe que no cuenta no entra: el atacante cede lo justo para que la hoja resbale por fuera
+  aparta(dir, D, plano) { let caps = D.cuerpo.mueve(); if (plano) caps = caps.map(c => ({ ...c, p: c.p.clone().setZ(0), q: c.q.clone().setZ(0) })); /* plano: cuenta lo que se ve de lado, no solo el contacto real */ if ((D.x - this.x) * dir < 0) return; for (let n = 0; n < 6 && this.cede < .7; n++) { const m = clava(plano ? this.v.map(v => v.clone().setZ(0)) : this.v, caps); if (m.hondo < .01) break; const s = Math.min(.7 - this.cede, m.hondo * 1.3 + .01); this.cede += s; this.g.position.x -= dir * s; for (const v of this.v) v.x -= dir * s; } this.g.updateMatrixWorld(true); }
   rebota() { this.act.timeScale = -Math.abs(this.act.timeScale) * 1.6 - .5; this.frena = [.11, .35]; } // el acero devuelve la hoja por donde vino
+  abre() { this.toca(this.f.vencido[0], { t: .05, vel: .9, fade: .14 }); this.vuelta = null; } // el arma se le va y queda vendido
   // una vuelta entera sobre sí mismo que acaba justo cuando el filo llega al cuello
   pirueta() { return this.vuelta === null ? 0 : -2 * Math.PI * (1 - Math.min(1, this.vuelta) ** 1.7); }
   paso(dt, L, D, LD) {
     const f = this.f; if (this.vuelta !== null) this.vuelta += dt / this.dura;
-    if (L?.estado === 'vencido') { const [, a, b] = f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
+    if (L?.estado === 'vencido' || L?.estado === 'abierto') { const [, a, b] = f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
     if (L) {
       this.tb = Math.max(0, (this.tb || 0) - dt);
-      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) this.toca(f.bloqueo, { loop: true, fade: .09 }); else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
+      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) { if (this.nom !== f.bloqueo) this.recula(-.3); this.toca(f.bloqueo, { t: f.firme?.[0], loop: true, fade: .06, vel: f.firme ? this.firme(f.firme) : 1 }); } else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
       this.x += (L.x - this.x) * (1 - Math.exp(-dt * (L.estado === 'golpeado' ? 14 : 30))); const d = L.estado === 'rodar' ? L.dirRodar : L.dir, meta = d * (Math.PI / 2 - (L.muerto ? 0 : .2)); this.giro = this.giro === null ? meta : this.giro + (meta - this.giro) * (1 - Math.exp(-dt * 13));
     }
-    const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos < 1.9 && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
+    this.empV += (-220 * this.emp - 16 * this.empV) * dt; this.emp += this.empV * dt; this.cede *= Math.exp(-dt * 5); if (L) this.tino.dir = L.dir; this.g.position.z = L?.estado === 'rodar' ? .85 * Math.sin(Math.PI * Math.min(1, L.t / RODAR.total)) : 0; // la voltereta pasa por delante, no por dentro
+    const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos <= ALCANCE[1] && LD.estado !== 'rodar' && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
+    else if (this.barre > 0) { this.barre -= dt; T0.k[0] += dt * 4; } // tras el desvío la hoja aparta la del rival
     else if (!(L && L.estado === 'paso')) T0.w *= Math.exp(-dt * (L?.estado === 'recup' ? 7 : 12));
-    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce();
+    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); if (this.quietos) { this.brazos.forEach((h, i) => h.quaternion.copy(this.quietos[i])); this.quietos = null; } this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce(); this.cubre(dt, L, LD);
     this.arma.localToWorld(this.v[0].set(...f.base)); this.arma.localToWorld(this.v[1].set(...f.punta));
     for (const m of this.brillan) m.emissiveIntensity = 2.6 * this.brasa; this.uBrasa.value = this.brasa;
-    for (const t of this.trozos) t.paso(dt);
+    for (const t of this.trozos) t.paso(dt); this.capa?.paso(dt);
   }
   lugar(h, o = new T.Vector3()) { return h.getWorldPosition(o); }
   // separa una zona: copia su malla ya posada, la oculta en el cuerpo y tapa los dos lados con carne
   corta(zona, dir, bote) {
+    if (zona === 'torso') this.capa?.suelta();
     const k = ZONAS.indexOf(zona), h = this.raiz[k], c = this.lugar(h), v = new T.Vector3(), n = new T.Vector3(), ya = this.uCorte.value.toArray(), grupo = new T.Group(), caja = new T.Box3(), borde = new T.Vector3(); let nb = 0; this.g.updateMatrixWorld(true);
     for (const o of this.mallas) {
       const g = o.geometry, z = g.attributes.aZona.array, ix = g.index.array, mp = new Map(), I = [], P = [], N = [], U = [], S = [], D = [i => z[i * 4 + k] > .5, i => ya.some((y, j) => y && z[i * 4 + j] > .5)];
@@ -137,5 +172,5 @@ export class Actor {
   }
   // maza: la cabeza no sale volando, desaparece en trozos
   revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); return p; }
-  entero() { this.capa?.ata(); this.uCorte.value.set(0, 0, 0, 0); for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = 0; this.brasa = 1; }
+  entero() { this.para = [0, 0]; this.emp = this.empV = this.cede = 0; this.capa?.ata(); this.uCorte.value.set(0, 0, 0, 0); for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); } this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = this.barre = 0; this.brasa = 1; }
 }
