@@ -1,6 +1,6 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { sombraLigera } from './sombra.js'; import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
+import { sombraLigera, sombraJunta } from './sombra.js'; import { munon, Trozo } from './gore.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
@@ -55,7 +55,7 @@ export class Actor {
       o.userData.limpio = limpio; o.material.onBeforeCompile = s => { lava(s); mancha(s); corta(s); }; const md = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); md.onBeforeCompile = corta; o.customDepthMaterial = md; this.mats.push(o.material, limpio);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (o.material[k]) o.material[k].anisotropy = 8;
     }
-    if (tela) this.capa = creaCapa(this, tela);
+    sombraJunta(this.mallas); if (tela) this.capa = creaCapa(this, tela);
     this.brillan = this.mats.filter(m => m.emissiveMap);
     this.mix = new T.AnimationMixer(this.m); this.ac = {};
     // el arma viene animada suelta y se separaba al enlazar clips o recortar el avance: cuelga de la mano con el agarre de la guardia, que es el mismo en todos los clips

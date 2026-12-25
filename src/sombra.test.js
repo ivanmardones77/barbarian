@@ -1,0 +1,8 @@
+// node src/sombra.test.js: la sombra junta lleva solo la versión ligera de cada pieza, deja fuera el pelo recortado y no pinta en pantalla
+import assert from 'node:assert'; import * as T from '../vendor/three.module.min.js'; import { sombraJunta } from './sombra.js';
+const hueso = new T.Bone(), sk = new T.Skeleton([hueso]), g = new T.Group(), pieza = (side, alphaTest, cuerpo, x) => { const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute([x, 0, 0, x, 1, 0, x, 0, 1, x, 1, 1], 3)); for (const k of ['skinWeight', 'aZona']) q.setAttribute(k, new T.Float32BufferAttribute(new Array(16).fill(.25), 4)); q.setAttribute('skinIndex', new T.Uint8BufferAttribute(new Array(16).fill(0), 4)); q.setIndex([0, 1, 2, 1, 2, 3]); q.userData.cuerpo = cuerpo; const m = new T.SkinnedMesh(q, new T.MeshBasicMaterial({ side, alphaTest })); m.castShadow = true; g.add(m); m.bind(sk); return m; };
+const M = [pieza(2, 0, 3, 5), pieza(2, 0, undefined, 6), pieza(2, .4, undefined, 7), pieza(0, 0, undefined, 8)]; sombraJunta(M);
+assert.deepEqual(M.map(o => o.castShadow), [false, false, true, true]); assert.equal(g.children.length, 5); const j = g.children[4], p = j.geometry.attributes.position;
+assert.equal(j.geometry.index.count, 9); assert.deepEqual([...j.geometry.index.array].slice(0, 3).map(i => p.getX(i)), [5, 5, 5]); assert.equal(p.count, 7, 'sin puntos que nadie usa');
+assert.equal(j.geometry.drawRange.count, 0); j.onBeforeShadow(); assert.equal(j.geometry.drawRange.count, Infinity); j.onAfterShadow(); assert.equal(j.geometry.drawRange.count, 0);
+console.log('sombra OK');
