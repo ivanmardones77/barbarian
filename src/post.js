@@ -8,6 +8,8 @@ export function creaPost(r) {
   const mat = (fs, u, o) => new T.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 vUv;\n' + fs, uniforms: Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: v }])), depthTest: false, depthWrite: false, ...o });
   const pinta = (m, d) => { q.material = m; r.setRenderTarget(d); r.render(esc, cam); }, v2 = () => new T.Vector2();
   let rt, ao, ao2, re, nv = []; const N = 5;
+  // color HDR en la mitad de memoria para el móvil, si su gráfica sabe pintar en él con suavizado
+  const g = r.getContext(), corto = !!g.getExtension('EXT_color_buffer_float') && (g.getInternalformatParameter(g.RENDERBUFFER, g.R11F_G11F_B10F, g.SAMPLES)?.[0] ?? 0) >= 4;
   const mAO = mat(`${RUIDO}uniform sampler2D tD;uniform mat4 uP,uI;uniform vec2 uR;
     vec3 pos(vec2 u){vec4 p=uI*vec4(vec3(u,texture2D(tD,u).x)*2.-1.,1.);return p.xyz/p.w;}
     void main(){vec3 p=pos(vUv);if(-p.z>25.){gl_FragColor=vec4(1.);return;}vec2 e=1./uR;vec3 a=pos(vUv+vec2(e.x,0))-p,b=p-pos(vUv-vec2(e.x,0)),c=pos(vUv+vec2(0,e.y))-p,d=p-pos(vUv-vec2(0,e.y));vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
@@ -31,7 +33,7 @@ export function creaPost(r) {
   const cr = new T.PerspectiveCamera(), pl = new T.Plane(), cp = new T.Vector4(), qv = new T.Vector4(), d = new T.Vector3(), blanco = new T.DataTexture(new Uint8Array([255, 30, 0, 255]), 1, 1); blanco.needsUpdate = true;
   return {
     u: mFin.uniforms, calidad: 2,
-    mide(w, h) { for (const t of [rt, ao, ao2, re, ...nv]) t?.dispose(); const c = this.calidad; rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: c ? 4 : 0 }); rt.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType); ao = new T.WebGLRenderTarget(w >> 1, h >> 1, HF); ao2 = ao.clone(); re = new T.WebGLRenderTarget(w >> 1, h >> 1, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); nv = []; for (let i = 0; i < N; i++) nv.push(new T.WebGLRenderTarget(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1), HF)); },
+    mide(w, h) { for (const t of [rt, ao, ao2, re, ...nv]) t?.dispose(); const c = this.calidad, L = c < 2 && corto ? { format: T.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}; rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: c ? 4 : 0, ...L }); rt.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType); ao = new T.WebGLRenderTarget(w >> 1, h >> 1, HF); ao2 = ao.clone(); re = new T.WebGLRenderTarget(w >> 1, h >> 1, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); nv = []; for (let i = 0; i < N; i++) nv.push(new T.WebGLRenderTarget(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1), { ...HF, ...L })); },
     dibuja(scene, camera, uni) {
       r.shadowMap.needsUpdate = true; const info = { llamadas: 0, tris: 0 }; const suma = () => { info.llamadas += r.info.render.calls; info.tris += r.info.render.triangles; };
       uni.uReflOn.value = +(this.calidad > 1); uni.uRes.value.set(rt.width, rt.height);

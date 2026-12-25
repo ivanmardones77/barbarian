@@ -1,6 +1,6 @@
 import { blanco, clava, cruce } from './choque.js';
 import { aligeraLuces } from './luces.js';
-import { creaRitmo } from './ritmo.js';
+import { creaRitmo, creaEscala } from './ritmo.js';
 import { MOVIL, MINIMO, ligero, aguanta, pesa, textura, sueltaImagenes } from './movil.js';
 import * as T from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
@@ -41,8 +41,8 @@ function calidad(n, escala = 1) {
 // sin la sombra de los braseros parecían flotar: una mancha bajo cada uno, que no cuesta nada
 const manchas = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(2.3, 1.35), new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;void main(){float a=max(0.,1.-length(v));gl_FragColor=vec4(0.,0.,0.,a*a*(3.-2.*a)*.95);}' })); m.rotation.x = -Math.PI / 2; m.position.y = .012; m.renderOrder = 1; m.layers.set(1); m.visible = false; scene.add(m); return m; });
 const peina = () => scene.traverse(o => { if (/^tira/.test(o.material?.name)) o.castShadow = post.calidad > 0; }); // el pelo es un tercio de los triángulos y su sombra casi no se ve
-const afloja = fps => { if (post.calidad) { if (post.calidad === 1) ligero.pon(String(Date.now())); calidad(post.calidad - 1); } else if (px > .8 && fps < 27) calidad(0, .8); };
-const pintaLig = () => { $('ligero').textContent = 'Modo ligero: ' + (post.calidad ? 'no' : ligero.puesto ? 'sí (automático)' : 'sí'); };
+const afloja = fps => { if (post.calidad) { if (post.calidad === 1) ligero.pon(String(Date.now())); calidad(post.calidad - 1); } else { const n = escala(px, fps); if (n !== px) calidad(0, n); } }; let escala = creaEscala(), msCuadro = 1 / 60;
+const pintaLig = () => { $('ligero').textContent = 'Modo ligero: ' + (post.calidad ? 'no' : ligero.puesto ? 'sí (automático)' : 'sí'); $('cps').textContent = `${Math.round(1 / msCuadro)} imágenes por segundo${px < 1 ? ` · tamaño ${px * 100 | 0} %` : ''}`; };
 // lo que tarda de verdad un cuadro, esperando a que la gráfica acabe; el mejor de varios, que al arrancar va dormida
 function tantea() { const gl = r.getContext(), p = new Uint8Array(4), t0 = performance.now(); let ms = 1e9; for (let i = 0; i < 12 && performance.now() - t0 < 500; i++) { const a = performance.now(); cuadro(0); r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); ms = Math.min(ms, performance.now() - a); } return ms; }
 // sin imagen no se puede seguir, y en el móvil las texturas ya se soltaron: se recarga desde lo guardado y se vuelve al mismo rival
@@ -59,9 +59,9 @@ addEventListener('keydown', e => { if (e.target.closest?.('a')) return; /* Intro
   if (k === 'p' || k === 'escape') pausa(!cl.contains('pausa')); if (k === 'enter' || (k === ' ' && fase !== 'lucha')) { e.preventDefault(); if (fase === 'titulo' || fase === 'fin') empieza(); else if (fase === 'entrada' || (fase === 'ko' && tf > 2.6 && k === 'enter')) tf = 99; } }); // el KO se salta pasado el remate y solo con Enter: Espacio es el bloqueo
 addEventListener('keyup', e => tec[e.key.toLowerCase()] = false); addEventListener('blur', () => { for (const k in tec) tec[k] = false; Object.assign(toque, { mover: 0, bloqueo: false, agachar: false }); });
 document.addEventListener('visibilitychange', () => { audio.duerme(document.hidden); if (document.hidden && fase === 'lucha') pausa(true); });
-const pausa = p => { if (perdido) return; if (p && !cl.contains('jugando')) return; cl.toggle('pausa', p); audio.mudo(p); if (!p) pulso = null; /* lo pulsado en pausa no cuenta */ }; $('pausa').onclick = () => pausa(false); $('parar').onclick = () => pausa(true);
+const pausa = p => { if (perdido) return; if (p && !cl.contains('jugando')) return; cl.toggle('pausa', p); if (p) pintaLig(); audio.mudo(p); if (!p) pulso = null; /* lo pulsado en pausa no cuenta */ }; $('pausa').onclick = () => pausa(false); $('parar').onclick = () => pausa(true);
 $('ayuda').innerHTML = $('teclas').innerHTML; const pintaSon = () => { $('sonido').textContent = 'Sonido: ' + (audio.callado ? 'no' : 'sí'); }; pintaSon(); $('sonido').onclick = e => { e.stopPropagation(); audio.calla(!audio.callado); pintaSon(); };
-$('ligero').onclick = e => { e.stopPropagation(); const v = post.calidad > 0; ligero.pon(v ? 'si' : 'no'); calidad(v ? 0 : MOVIL ? 1 : 2); };
+$('ligero').onclick = e => { e.stopPropagation(); const v = post.calidad > 0; ligero.pon(v ? 'si' : 'no'); escala = creaEscala(); calidad(v ? 0 : MOVIL ? 1 : 2); };
 const alTacto = () => { if (!cl.contains('tactil')) { cl.add('tactil'); encuadre(); } }; if (matchMedia('(pointer:coarse)').matches) cl.add('tactil');
 addEventListener('pointerdown', e => { audio.inicia(); if (e.pointerType === 'touch' && fase !== 'titulo') alTacto(); if ((fase === 'entrada' && tf > .4) || (fase === 'ko' && tf > 2.6 && !e.target.closest?.('#tactil'))) tf = 99; }); // el KO, pasado el remate y no desde los botones de lucha
 for (const b of document.querySelectorAll('#tactil button')) { const { m, h, g } = b.dataset, pon = v => { b.classList.toggle('on', v); if (m) toque.mover = v ? +m : toque.mover === +m ? 0 : toque.mover; if (h) toque[h] = v; }; b.addEventListener('pointerdown', e => { e.preventDefault(); pon(true); if (g || h === 'bloqueo') pide(g || 'desvio'); navigator.vibrate?.(8); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => pon(false)); }
@@ -185,8 +185,8 @@ function cuadro(dr) {
 }
 let brillo, destello, onda, foco, luz = 0;
 function bucle(ahora) {
-  if (perdido) return; requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas) return; cuadro(dr);
-  if (ligero.auto && ['entrada', 'listos', 'lucha'].includes(fase) && !cl.contains('pausa') && !document.hidden) { const f = ritmo(real, post.calidad ? 48 : 27); if (f) afloja(f); }
+  if (perdido) return; requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas) return; cuadro(dr); if (fase === 'lucha' && !cl.contains('pausa')) msCuadro += (Math.min(real, .2) - msCuadro) * .02;
+  if (ligero.auto && ['entrada', 'listos', 'lucha'].includes(fase) && !cl.contains('pausa') && !document.hidden) { const f = ritmo(real, 48); if (f) afloja(f); }
 }
 // ---- carga por pisos: lo común y el primer rival antes de jugar; cada rival siguiente baja durante la pelea y se construye con la victoria en pantalla ----
 const PAQ = window.PAQUETES?.[MOVIL ? 'movil' : 'pc'], CREA = [null, creaCripta, creaTrono, creaPuente], sitio = n => LUGAR ?? FICHAS[RIVALES[n]].lugar, llegan = [], bajado = [], hechos = []; let alBajar = () => {}, taller, cub, cc, pm;
@@ -242,7 +242,7 @@ async function acerca() { // con la victoria en pantalla; en mitad de la pelea d
   avance(.94, 'Afilando las espadas'); await respira();
   await compila(); avance(.96); await respira(); cuadro(0); avance(.97); await respira(); act.forEach(abierto); X.trozos(act[0].g.position, 1); X.salpica('roto', act[0].g.position, 1, 1); X.lente(); await compila(); avance(.99); await respira(); cuadro(0); for (const i of lugares.keys()) if (lugares[i]) { lleva(i); cuadro(0); } act.forEach(a => a.entero()); sube(piso); X.limpia();
   if (MOVIL) sueltaImagenes(r, scene); await suena; suelta(R0);
-  if (ligero.auto) for (let i = 0; i < 3; i++) { await respira(); const ms = tantea(); if (ms < 20) break; afloja(1000 / ms); } // antes de pelear ya se sabe si el equipo llega
+  if (ligero.auto) for (let i = 0; i < 3; i++) { await respira(); const ms = tantea(); if (ms < (post.calidad ? 20 : 37)) break; afloja(1000 / ms); } // antes de pelear ya se sabe si el equipo llega
   await listo(); if (MOVIL) setTimeout(aguanta, 15000); va('titulo'); $('luchar').disabled = false; $('luchar').textContent = act[1].f.reto; $('luchar').focus({ preventScroll: true }); adelanta(PRIMERO);
   window.__b = { audio, forja, rivales, lugares, PAQ, get piso() { return piso; }, get c() { return c; }, get ia() { return ia; }, act, post, A, cam, scene, r, X, get fase() { return fase; }, get tf() { return tf; }, get gana() { return gana; }, get datos() { return datos; }, tec, pide, empieza, nuevoAsalto, cuadro, corre(s, f = 1 / 60) { for (let k = 0; k < s; k += f) cuadro(f); }, salta() { tf = 99; } }; requestAnimationFrame(n => { antes = n; bucle(n); });
 })();
