@@ -4,8 +4,8 @@ const esbuild = createRequire('D:/WORK/CLAUDE/OpenMontage/remotion-composer/')('
 const lee = f => f.endsWith('.glb') ? gzipSync(fs.readFileSync(f), { level: 9 }) : fs.readFileSync(f); // los modelos viajan comprimidos y main.js los abre: la mitad de peso sin perder nada
 const js = (await esbuild.build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false })).outputFiles[0].text.replaceAll('</script', '<\\/script');
 const html = fs.readFileSync('src/index.html', 'utf8'), tipo = f => ({ glb: 'application/gzip', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg' })[f.split('.').pop()], b64 = f => `data:${tipo(f)};base64,${lee(f).toString('base64')}`;
-const SUELTOS = { FUENTE: 'cormorant-garamond.woff2', LOGO: 'logo.webp', PORTADA: 'portada.webp', VERTICAL: 'portada_vertical.webp', FRIA: 'espada_fria.webp', VIVA: 'espada_viva.webp' };
-const pon = (de, c) => Object.entries({ ...Object.fromEntries(Object.entries(SUELTOS).map(([k, f]) => [k, de(f)])), CODIGO: c }).reduce((h, [k, v]) => h.replace(`%${k}%`, () => v), html), mb = f => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
+const SUELTOS = { FUENTE: 'cormorant-garamond.woff2', LOGO: 'logo.webp', PORTADA: 'portada.webp', VERTICAL: 'portada_vertical.webp', FRIA: 'espada_fria.webp', VIVA: 'espada_viva.webp', DESCENSO_ALTA: 'descenso_alta.webp', DESCENSO_ANCHA: 'descenso_ancha.webp', PASO_ALTA: 'paso_alta.webp', PASO_ANCHA: 'paso_ancha.webp' };
+const pon = (de, c) => Object.entries({ ...Object.fromEntries(Object.entries(SUELTOS).map(([k, f]) => [k, de(f)])), CODIGO: c }).reduce((h, [k, v]) => h.replaceAll(`%${k}%`, () => v), html), mb = f => (fs.statSync(f).size / 2 ** 20).toFixed(1) + ' MiB';
 // con doble clic (file:) el navegador no deja leer los datos sueltos: se salta al archivo que lo lleva todo dentro
 const salta = d => `<script>if(location.protocol==='file:')location.replace('${d}BARBARIAN.html')</script>`;
 fs.mkdirSync('juego', { recursive: true }); fs.writeFileSync('juego/index.html', pon(f => '../arte/' + f, `${salta('../')}<script>${js}</script>`));

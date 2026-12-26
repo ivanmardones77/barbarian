@@ -28,15 +28,19 @@ button:hover { filter: brightness(1.4) } button:focus-visible { outline: 3px sol
 #mandos span { position: absolute; left: 50%; bottom: -.75em; translate: -50%; white-space: nowrap; font-size: max(14px, 2vmin); line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 4px #000 }
 #mandos small { color: #e0a95c; font-size: 1em } #mandos button.dado { filter: brightness(1.5); scale: .93 }
 #mandos [data-k=tajo] { --d: max(72px, 14vmin) }
+#mandos em { position: absolute; right: -4%; top: -4%; min-width: 1.5em; line-height: 1.5; border-radius: 1em; background: #16336f; border: 1px solid #7fb2ff; color: #e6f0ff; font-style: normal; font-size: max(13px, 1.9vmin); text-align: center }
+#mandos .sin img { filter: grayscale(1) brightness(.45) }
 @media (max-aspect-ratio: 1/1) { canvas { margin: 12vh auto auto } #mandos { flex-direction: column; align-items: center; gap: 6vmin; padding-bottom: 8vh } }
-@media (pointer: coarse) { #mandos button { --d: 15vmin } #mandos [data-k=tajo] { --d: 20vmin } #mandos small { display: none } }
+@media (pointer: coarse) { #mandos button { --d: 15vmin } #mandos [data-k=tajo] { --d: 20vmin } #mandos small { display: none } #mandos #acciones { position: absolute; right: max(2vmin, env(safe-area-inset-right)); bottom: calc(27vmin + env(safe-area-inset-bottom)) } #mandos #acciones button { --d: 13.5vmin } }
 </style>
 <canvas id="c" aria-label="Juego de acción lateral"></canvas>
 <div id="mandos" hidden>
   <div><button data-k="izq" aria-label="Izquierda"><i></i><span><small>A</small></span></button><button data-k="der" aria-label="Derecha"><i></i><span><small>D</small></span></button><button data-k="abajo" aria-label="Agacharse"><i></i><span><small>S</small></span></button></div>
+  <div id="acciones" role="group" aria-label="Hechizos y golpes especiales"></div>
   <div><button data-k="reto" aria-label="Retar"><img src="arte/ui/reto.webp" alt=""><span>Retar <small>K</small></span></button><button data-k="bloqueo" aria-label="Bloquear"><img src="arte/ui/bloqueo.webp" alt=""><span>Bloquear <small>L</small></span></button><button data-k="salto" aria-label="Saltar"><img src="arte/ui/salto.webp" alt=""><span>Saltar <small>Espacio</small></span></button><button data-k="tajo" aria-label="Tajo"><img src="arte/ui/tajo.webp" alt=""><span>Tajo <small>J</small></span></button></div>
 </div>
 <div id="cartel"><img src="arte/logo.webp" alt="BARBARIAN"><h1 id="titulo">El paso de lava</h1><p id="texto">Cruza el puente y acaba con el Verdugo.<br>A y D andar (dos toques, correr) · S agacharse · Espacio saltar · K retar<br>J tajo (tres seguidos, combo) · L bloquear (con S, por abajo)<br>Para el golpe con la guardia a su altura y contesta con un tajo: hace el doble de daño.</p><div id="quien" role="group" aria-label="Con quién juegas"></div><button id="jugar" disabled>Cargando 0 %</button></div>
-<!--personajes--><script src="personajes.js?v=202612262306"></script><script src="arte/barbaro.js?v=202612262306"></script><script src="arte/orco.js?v=202612262306"></script><script src="arte/verdugo.js?v=202612262306"></script><!--fin-->
-<script src="reglas.js?v=202612262306"></script><script src="juego.js?v=202612262306"></script>
+<script src="nivel.js?v=202612270008"></script>
+<!--personajes--><script src="personajes.js?v=202612270008"></script><script src="arte/barbaro.js?v=202612270008"></script><script src="arte/orco.js?v=202612270008"></script><script src="arte/verdugo.js?v=202612270008"></script><script src="arte/veterano.js?v=202612270008"></script><script src="arte/duelista.js?v=202612270008"></script><script src="arte/hechicero.js?v=202612270008"></script><!--fin-->
+<script src="jugada.js?v=202612270008"></script><script src="reglas.js?v=202612270008"></script><script src="juego.js?v=202612270008"></script>
 </html>
