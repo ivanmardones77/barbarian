@@ -1,4 +1,4 @@
-import { blanco, clava, cruce } from './choque.js'; import { gestos } from './gestos.js';
+import { blanco, clava, cruce } from './choque.js';
 import { aligeraLuces } from './luces.js';
 import { creaRitmo, creaEscala } from './ritmo.js';
 import { MOVIL, MINIMO, ligero, aguanta, pesa, textura, sueltaImagenes } from './movil.js';
@@ -66,10 +66,7 @@ $('ligero').onclick = e => { e.stopPropagation(); const v = post.calidad > 0; li
 const alTacto = () => { if (!cl.contains('tactil')) { cl.add('tactil'); encuadre(); } }; if (matchMedia('(pointer:coarse)').matches) cl.add('tactil');
 addEventListener('pointerdown', e => { audio.inicia(); corta(); if (e.pointerType === 'touch' && fase !== 'titulo') alTacto(); if ((fase === 'entrada' && tf > .4) || (fase === 'ko' && tf > 2.6 && !e.target.closest?.('#tactil'))) tf = 99; }); // el KO, pasado el remate y no desde los botones de lucha
 for (const b of document.querySelectorAll('#tactil button')) { const { m, h, g } = b.dataset, pon = v => { b.classList.toggle('on', v); if (m) toque.mover = v ? +m : toque.mover === +m ? 0 : toque.mover; if (h) toque[h] = v; }; b.addEventListener('pointerdown', e => { e.preventDefault(); pon(true); if (g || h === 'bloqueo') pide(g || 'desvio'); navigator.vibrate?.(8); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => pon(false)); }
-// la espada con el dedo (o los botones de siempre, a elegir en la pausa)
-let trazos = 0; const ponMando = v => { cl.toggle('gestos', v); $('mando').textContent = 'Control: ' + (v ? 'gestos' : 'botones'); Object.assign(toque, { bloqueo: false }); }; let conGestos = true; try { conGestos = localStorage.barbarianMando !== 'botones'; } catch {} ponMando(conGestos);
-$('mando').onclick = e => { e.stopPropagation(); ponMando(conGestos = !conGestos); try { localStorage.barbarianMando = conGestos ? 'gestos' : 'botones'; } catch {} };
-gestos($('gestos'), { pide: g => { pide(g); navigator.vibrate?.(8); if (g !== 'desvio' && ++trazos === 5) $('gestos').classList.add('sabe'); }, guardia: v => { toque.bloqueo = v; }, trabados: () => !!c.cruce });
+// el control por gestos (gestos.js) está quitado: en el móvil fallaba. Para volver a ponerlo, el commit que lo quita
 $('luchar').onclick = $('otra').onclick = e => { if (e.pointerType === 'touch') alTacto(); if (cl.contains('tactil')) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); /* aquí y no al tocar: esconder la ayuda mueve el botón bajo el dedo */ audio.inicia(); empieza(); };
 const jugador = () => { const e = { mover: Math.max(-1, Math.min(1, (tec.d || tec.arrowright ? 1 : 0) - (tec.a || tec.arrowleft ? 1 : 0) + toque.mover)), bloqueo: tec[' '] || toque.bloqueo, agachar: tec.s || tec.arrowdown || toque.agachar, pulso }; pulso = null; return e; };
 
