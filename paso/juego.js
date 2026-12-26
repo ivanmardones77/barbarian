@@ -11,14 +11,16 @@ addEventListener('resize', mide); mide();
 // ---------- carga ----------
 const TACTIL = matchMedia('(pointer: coarse)').matches, K = TACTIL ? .5 : .8; // a cuánto están guardadas las hojas: .8 es su tamaño justo a 1080p; el móvil lleva menos
 const IM = {}, HOJAS_DE = Object.fromEntries(Object.keys(HOJAS).map(q => [q, [...new Set(Object.values(HOJAS[q]).flatMap(a => a.f.map(f => q + (f[6] || ''))))]]));
-const baja = n => new Promise((ok, mal) => { const i = new Image(), r = `arte/${TACTIL && HOJAS[n.replace(/\d+$/, '')] ? 'media/' : ''}${n}.webp`; i.onload = () => ok(i); i.onerror = () => mal(Error('No se ha podido abrir ' + r)); i.src = r; });
+const TARDE = [...new Set(['reto', 'rabia', 'guardia', 'reto2', 'muere'].flatMap(a => HOJAS.barbaro[a].f.map(f => 'barbaro' + (f[6] || ''))))], hayTarde = () => TARDE.every(n => IM[n]); // gestos y muerte: en hojas aparte, llegan con la partida empezada
+const V = document.currentScript.src.split('?')[1] || ''; // versión de esta subida: que el navegador no mezcle dibujos viejos con medidas nuevas
+const baja = n => new Promise((ok, mal) => { const i = new Image(), r = `arte/${TACTIL && HOJAS[n.replace(/\d+$/, '')] ? 'media/' : ''}${n}.webp?${V}`; i.onload = () => ok(i); i.onerror = () => mal(Error('No se ha podido abrir ' + r)); i.src = r; });
 const trae = (nombres, avisa = () => {}) => nombres.map(n => { const p = baja(n); p.then(avisa, () => {}); return [n, p]; }) // se bajan todas a la vez
   .reduce((antes, [n, p]) => antes.then(() => p).then(i => createImageBitmap(i)).then(b => { IM[n] = b; g.drawImage(b, 0, 0, 1, 1); }), Promise.resolve()); // y se descomprimen de una en una; ya quedan en la gráfica, sin tirón al estrenarlas
-const PRIMERO = ['barbaro', 'orco'], primeras = [...PRIMERO.flatMap(q => HOJAS_DE[q]), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'], despues = Object.keys(HOJAS).filter(q => !PRIMERO.includes(q)).flatMap(q => HOJAS_DE[q]);
+const PRIMERO = ['barbaro', 'orco'], primeras = [...PRIMERO.flatMap(q => HOJAS_DE[q]).filter(n => !TARDE.includes(n)), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'], despues = [...TARDE, ...Object.keys(HOJAS).filter(q => !PRIMERO.includes(q)).flatMap(q => HOJAS_DE[q])];
 let cargado = 0; const lista = trae(primeras, () => { $('jugar').textContent = `Cargando ${Math.round(++cargado / primeras.length * 100)} %`; }).then(escena);
 const fallo = e => { pausa = true; $('titulo').textContent = 'Falta un archivo'; $('texto').textContent = e.message; $('jugar').hidden = true; $('cartel').hidden = false; };
 const todo = lista.then(() => { $('jugar').textContent = 'Jugar'; $('jugar').disabled = false; return trae(despues); }); todo.catch(fallo); // los enemigos de más adelante llegan mientras se juega
-const faltan = () => J.malos.some(m => m.vida > 0 && m.x < J.yo.x + 1900 && HOJAS_DE[m.tipo].some(n => !IM[n])); // si el jugador llega antes que el dibujo, se le espera
+const faltan = () => (J.yo.vida <= 0 && !hayTarde()) || J.malos.some(m => m.vida > 0 && m.x < J.yo.x + 1900 && HOJAS_DE[m.tipo].some(n => !IM[n])); // si el jugador llega antes que el dibujo, se le espera
 
 // ---------- escenario ----------
 const KP = 1.15, YP = SUELO - 50 * KP, trozos = []; // el suelo pisado está 50 px por debajo del borde de la lámina
@@ -100,7 +102,8 @@ function atiende(s) {
 
 // ---------- dibujo ----------
 function figura(p, x) {
-  const a = HOJAS[p.tipo][p.anim], [sx, sy, w, h, dx, dy, pag] = a.f[cuadro(a, p.t)], cada = p === J.yo ? 1 : -1; // los rivales están dibujados mirando a la izquierda
+  const a = HOJAS[p.tipo][p.anim]; let c = a.f[cuadro(a, p.t)]; if (!IM[p.tipo + (c[6] || '')]) c = HOJAS[p.tipo].herido.f.at(-1); // su muerte aún se está bajando
+  const [sx, sy, w, h, dx, dy, pag] = c, cada = p === J.yo ? 1 : -1; // los rivales están dibujados mirando a la izquierda
   g.save(); g.translate(x, p.y); g.scale(p.mira * cada * E, E); g.drawImage(IM[p.tipo + (pag || '')], sx * K, sy * K, w * K, h * K, dx, dy, w, h); g.restore();
 }
 function sombra(p, x) { // en el suelo que tenga debajo
@@ -172,6 +175,7 @@ function vuelta(ahora) {
 function avanza(dt) {
   if (para > 0) { para -= dt; return; } // el parón del golpe
   if (faltan()) return;
+  if (!hayTarde()) delete P.reto;
   resto += dt;
   while (resto >= PASO) {
     resto -= PASO; const antesFase = J.fase; paso(J, PASO, { ...M, ...P }); for (const k in P) delete P[k]; J.sucesos.forEach(atiende);
