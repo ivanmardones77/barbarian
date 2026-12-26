@@ -9,7 +9,8 @@
   };
   const FICHAS = {
     barbaro: { vida: 10, cuerpo: 70 },
-    orco: { vida: 2, cuerpo: 75, anda: 150, alcance: 250, espera: [.5, 1.3], dano: 1, bajo: .35 },
+    orco: { vida: 2, cuerpo: 75, anda: 150, alcance: 310, espera: [.5, 1.3], dano: 1, bajo: .35 },
+    hechicero: { vida: 2, cuerpo: 60, anda: 110, alcance: 900, espera: [1.2, 2.2], dano: 1, bajo: .45, lanza: { golpe: 640, bajo: 500 } }, // no pega: rayo a la altura del pecho y fuego por el suelo, en píxeles por segundo
     verdugo: { vida: 9, cuerpo: 95, anda: 120, alcance: 300, espera: [.5, 1], dano: 2, bajo: .5 },
   };
   const LARGO_TAJO = 420; // hasta dónde llega la espada desde el centro del cuerpo
@@ -33,7 +34,7 @@
 
   function nuevo(hojas, azar = Math.random) {
     const pj = (tipo, x, y, mira) => ({ tipo, x, y, vx: 0, vy: 0, mira, aire: false, vida: FICHAS[tipo].vida, anim: 'quieto', t: 0, golpeados: null, intocable: 0, vendido: 0, pide: 0, espera: .6 });
-    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj('barbaro', 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => pj(q, x, y || SUELO, -1)), sucesos: [], bajas: 0, gestos: 0 };
+    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj('barbaro', 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => pj(q, x, y || SUELO, -1)), sucesos: [], tiros: [], bajas: 0, gestos: 0 };
     return J;
   }
   const hoja = (J, p) => J.hojas[p.tipo][p.anim];
@@ -113,8 +114,21 @@
       if (m.vida > 0 && !y.golpeados.has(m) && dx > -60 && dx < LARGO_TAJO * E + FICHAS[m.tipo].cuerpo && Math.abs(m.y - y.y) < 210) { y.golpeados.add(m); hiere(J, y, m, DANO[y.anim]); }
     }
     for (const m of J.malos) malo(J, m, dt);
+    J.tiros = J.tiros.filter(t => vuela(J, t, dt));
     if (J.fase === 'juega' && y.vida <= 0) { J.fase = 'muerto'; J.fin = J.t; }
     if (J.fase === 'juega' && J.malos.every(m => m.tipo !== 'verdugo' || m.vida <= 0)) { J.fase = 'gana'; J.fin = J.t; }
+  }
+
+  const ALTO_RAYO = 230;
+  function vuela(J, t, dt) { // devuelve si el hechizo sigue vivo
+    const y = J.yo, f = FICHAS[t.de.tipo], v = f.lanza[t.q]; t.t += dt; t.x += t.mira * v * dt;
+    const pisa = NIVEL.repisas.some(([x, w, ry]) => ry === t.suelo && t.x > x && t.x < x + w) || (t.suelo === SUELO && NIVEL.tramos.some(([a, b]) => t.x > a && t.x < b));
+    if (t.t * v > 1500 || (t.q === 'bajo' && !pisa)) return false; // el fuego no cruza los fosos
+    const alcanza = t.q === 'golpe' ? y.y > t.y && y.y - 340 < t.y && !(y.anim === 'agacha' && y.t > .06) : Math.abs(y.y - t.suelo) < 60;
+    if (y.vida <= 0 || y.intocable > 0 || Math.abs(t.x - y.x) > 60 || !alcanza) return true;
+    if (GUARDIA[y.anim] === t.q && y.t > .06 && y.mira === -t.mira) { empieza(y, t.q === 'bajo' ? 'bajochoca' : 'altochoca'); y.vx = t.mira * 120; J.sucesos.push({ q: 'choca', x: y.x + y.mira * 90, y: y.y - (t.q === 'bajo' ? 60 : 330) * E, lado: y.mira }); }
+    else hiere(J, { x: t.x - t.mira * 100, mira: t.mira, tipo: t.de.tipo }, y, f.dano);
+    return false;
   }
 
   function malo(J, m, dt) {
@@ -126,7 +140,9 @@
     else if (m.vendido > 0) { m.vx = 0; pon(m, 'quieto'); }
     else if ((m.anim === 'golpe' || m.anim === 'bajo') && !acabada(J, m)) {
       m.vx = 0;
-      if (pega(J, m) && !m.golpeados.has(y)) {
+      if (f.lanza) {
+        if (pega(J, m) && !m.golpeados.size) { m.golpeados.add(m); const t = { q: m.anim, x: m.x + m.mira * 110, y: m.y - (m.anim === 'golpe' ? ALTO_RAYO : 0), suelo: m.y, mira: m.mira, t: 0, de: m }; J.tiros.push(t); J.sucesos.push({ q: 'lanza', p: t }); }
+      } else if (pega(J, m) && !m.golpeados.has(y)) {
         const d = dx * m.mira;
         if (y.vida > 0 && y.intocable <= 0 && d > -50 && d < f.alcance + 60 && y.y > m.y - 190 && y.y < m.y + 150 && !(m.anim === 'golpe' && y.anim === 'agacha' && y.t > .06)) {
           m.golpeados.add(y);

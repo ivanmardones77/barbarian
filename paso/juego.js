@@ -9,12 +9,16 @@ function mide() {
 addEventListener('resize', mide); mide();
 
 // ---------- carga ----------
-const TACTIL = matchMedia('(pointer: coarse)').matches, K = TACTIL ? .5 : 1; // en el móvil los personajes van a media resolución: la cuarta parte de memoria
-const IM = {}, baja = n => new Promise((ok, mal) => { const i = new Image(), r = `arte/${K < 1 && HOJAS[n.replace(/\d+$/, '')] ? 'media/' : ''}${n}.webp`; i.onload = () => ok(i); i.onerror = () => mal(Error('No se ha podido abrir ' + r)); i.src = r; });
-let cargado = 0; const carga = x => { cargado += x; $('jugar').textContent = `Cargando ${Math.round(cargado * 100)} %`; };
-const lista = [...['barbaro', 'orco', 'verdugo'].flatMap(q => [...new Set(Object.values(HOJAS[q]).flatMap(a => a.f.map(f => q + (f[6] || ''))))]), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'].map((n, i, todas) => { const p = baja(n); p.then(() => carga(1 / todas.length), () => {}); return [n, p]; }) // se bajan todas a la vez
-  .reduce((antes, [n, p]) => antes.then(() => p).then(i => createImageBitmap(i)).then(b => { IM[n] = b; g.drawImage(b, 0, 0, 1, 1); }), Promise.resolve()).then(escena); // y se descomprimen de una en una; ya quedan en la gráfica, sin tirón al estrenarlas
-lista.then(() => { $('jugar').textContent = 'Jugar'; $('jugar').disabled = false; }, e => { $('titulo').textContent = 'Falta un archivo'; $('texto').textContent = e.message; $('jugar').hidden = true; });
+const TACTIL = matchMedia('(pointer: coarse)').matches, K = TACTIL ? .5 : .8; // a cuánto están guardadas las hojas: .8 es su tamaño justo a 1080p; el móvil lleva menos
+const IM = {}, HOJAS_DE = Object.fromEntries(Object.keys(HOJAS).map(q => [q, [...new Set(Object.values(HOJAS[q]).flatMap(a => a.f.map(f => q + (f[6] || ''))))]]));
+const baja = n => new Promise((ok, mal) => { const i = new Image(), r = `arte/${TACTIL && HOJAS[n.replace(/\d+$/, '')] ? 'media/' : ''}${n}.webp`; i.onload = () => ok(i); i.onerror = () => mal(Error('No se ha podido abrir ' + r)); i.src = r; });
+const trae = (nombres, avisa = () => {}) => nombres.map(n => { const p = baja(n); p.then(avisa, () => {}); return [n, p]; }) // se bajan todas a la vez
+  .reduce((antes, [n, p]) => antes.then(() => p).then(i => createImageBitmap(i)).then(b => { IM[n] = b; g.drawImage(b, 0, 0, 1, 1); }), Promise.resolve()); // y se descomprimen de una en una; ya quedan en la gráfica, sin tirón al estrenarlas
+const PRIMERO = ['barbaro', 'orco'], primeras = [...PRIMERO.flatMap(q => HOJAS_DE[q]), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'], despues = Object.keys(HOJAS).filter(q => !PRIMERO.includes(q)).flatMap(q => HOJAS_DE[q]);
+let cargado = 0; const lista = trae(primeras, () => { $('jugar').textContent = `Cargando ${Math.round(++cargado / primeras.length * 100)} %`; }).then(escena);
+const fallo = e => { pausa = true; $('titulo').textContent = 'Falta un archivo'; $('texto').textContent = e.message; $('jugar').hidden = true; $('cartel').hidden = false; };
+const todo = lista.then(() => { $('jugar').textContent = 'Jugar'; $('jugar').disabled = false; return trae(despues); }); todo.catch(fallo); // los enemigos de más adelante llegan mientras se juega
+const faltan = () => J.malos.some(m => m.vida > 0 && m.x < J.yo.x + 1900 && HOJAS_DE[m.tipo].some(n => !IM[n])); // si el jugador llega antes que el dibujo, se le espera
 
 // ---------- escenario ----------
 const KP = 1.15, YP = SUELO - 50 * KP, trozos = []; // el suelo pisado está 50 px por debajo del borde de la lámina
@@ -80,6 +84,7 @@ function atiende(s) {
   if (s.q === 'salto') suena(['jadeo1', 'jadeo2'], .5);
   if (s.q === 'cae') suena('paso2', .7, .8);
   if (s.q === 'lava') { suena('quejaB2', .8); suena('fuego1', .8); tiembla = 14; for (let i = 0; i < 26; i++) cosas.push({ chispa: 1, x: s.x, y: 1000, vx: (Math.random() - .5) * 500, vy: -300 - Math.random() * 700, t: 0, vida: 1 }); }
+  if (s.q === 'lanza') suena('fuego1', .7, s.p.q === 'golpe' ? 1.7 : 1.2);
   if (s.q === 'choca') {
     para = .09; tiembla = 9; suena(['acero1', 'acero2', 'acero3'], .8);
     for (let i = 0; i < 22; i++) cosas.push({ chispa: 1, x: s.x, y: s.y, vx: s.lado * (Math.random() - .25) * 900, vy: -Math.random() * 620, t: 0, vida: .3 + Math.random() * .4 });
@@ -109,6 +114,18 @@ function estela(p, x) { // arco de acero: tapa los dos cuadros en que el vídeo 
   for (let k = 0; k < 9; k++) { g.strokeStyle = `rgba(255,${205 - k * 9},${150 - k * 13},${(1 - f) * .16})`; g.lineWidth = 60 - k * 5; g.beginPath(); g.arc(0, 0, 330 + k * 9, Math.PI * (.95 - f * .75), Math.PI * (-.08 - f * .02), true); g.stroke(); }
   g.restore();
 }
+function hechizo(h, x) { // azul frío: se distingue de la lava
+  const luz = (px, py, r, c) => { const d = g.createRadialGradient(px, py, 0, px, py, r); d.addColorStop(0, `rgba(235,250,255,${c})`); d.addColorStop(.25, `rgba(110,190,255,${c * .8})`); d.addColorStop(1, 'rgba(50,70,255,0)'); g.fillStyle = d; g.fillRect(px - r, py - r, r * 2, r * 2); };
+  g.save(); g.globalCompositeOperation = 'lighter'; const nace = Math.min(1, h.t * 8);
+  if (h.q === 'golpe') for (let i = 7; i >= 0; i--) luz(x - h.mira * i * 26, h.y + Math.sin(h.t * 22 + i) * 5 * i / 3, (74 - i * 7) * nace, i ? .34 - i * .035 : .95);
+  else for (let i = 0; i < 9; i++) { // lenguas de fuego pegadas al suelo, cada una a su aire
+    const px = x - h.mira * i * 21, al = (165 - i * 14) * nace * (.62 + .38 * Math.sin(h.t * 19 + i * 2.4)), a = 17 - i, y0 = h.y + 4 + Math.sin(i * 5) * 5, d = g.createLinearGradient(0, y0, 0, y0 - al);
+    d.addColorStop(0, 'rgba(120,190,255,.12)'); d.addColorStop(.18, 'rgba(190,230,255,.55)'); d.addColorStop(.5, 'rgba(80,140,255,.38)'); d.addColorStop(1, 'rgba(60,60,255,0)'); g.fillStyle = d;
+    const punta = px - h.mira * (10 + 16 * Math.sin(h.t * 13 + i * 1.7)); g.beginPath(); g.moveTo(px, y0); g.bezierCurveTo(px - a * 2.2, y0, px - a, y0 - al * .5, punta, y0 - al); g.bezierCurveTo(px + a, y0 - al * .45, px + a * 2.2, y0, px, y0); g.fill();
+    luz(px, y0 - 14, (62 - i * 5) * nace, .3 - i * .025);
+  }
+  g.restore();
+}
 function pinta(dt) {
   const t = J.t; g.setTransform(esc, 0, 0, esc, 0, 0); g.globalAlpha = 1;
   tiembla *= Math.pow(.001, dt); g.translate((Math.random() - .5) * tiembla, (Math.random() - .5) * tiembla);
@@ -119,11 +136,12 @@ function pinta(dt) {
   for (const r of trozos) if (!r.repisa && r.x < c + W && r.x + r.w > c) { const s = Math.max(0, c - r.x), w = Math.min(r.w - s, W + 2); g.drawImage(r.c, s, 0, w, r.c.height, r.x + s - c, r.y, w, r.c.height); }
   for (const x of ASTAS) if (x > c - 300 && x < c + W + 300) { const i = IM.estandarte, h = 420; g.drawImage(i, x - c, YP + 26 - h, i.width * h / i.height, h); }
   for (const r of trozos) if (r.repisa && r.x < c + W && r.x + r.w > c) g.drawImage(r.c, r.x - c, r.y);
-  const vivos = J.malos.filter(m => m.x > c - 500 && m.x < c + W + 500);
+  const vivos = J.malos.filter(m => m.x > c - 500 && m.x < c + W + 500 && HOJAS_DE[m.tipo].every(n => IM[n]));
   for (const m of vivos) sombra(m, m.x - c); if (!J.yo.hundido) sombra(J.yo, J.yo.x - c);
   for (const m of vivos.filter(m => m.vida <= 0)) figura(m, m.x - c);
   for (const m of vivos.filter(m => m.vida > 0)) figura(m, m.x - c);
   if (!J.yo.hundido && (J.yo.intocable <= 0 || J.yo.anim === 'herido' || J.yo.vida <= 0 || (t * 14 | 0) % 2)) { figura(J.yo, J.yo.x - c); estela(J.yo, J.yo.x - c); }
+  for (const h of J.tiros) hechizo(h, h.x - c);
   mosaico(g, IM.lava, c * 1.04, W, 965 + Math.sin(t * 1.3) * 5, 167, 1);
   for (const s of cosas) {
     s.t += dt; const f = s.t / s.vida; if (f > 1) continue;
@@ -138,6 +156,7 @@ function pinta(dt) {
   const v = g.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1180); v.addColorStop(0, '#0000'); v.addColorStop(1, '#000b'); g.fillStyle = v; g.fillRect(-20, -20, W + 40, H + 40);
   barra(60, 54, 'BARBARIAN', J.yo.vida, FICHAS.barbaro.vida, '#b3211a');
   const jefe = J.malos.find(m => m.tipo === 'verdugo'); if (jefe.x - J.yo.x < 1500) barra(W - 60 - 520, 54, 'EL VERDUGO', jefe.vida, FICHAS.verdugo.vida, '#8a4a12');
+  if (!pausa && faltan()) letrero('Cargando…', W / 2, H / 2, 60, 'center');
   if (pausa) { g.fillStyle = '#0009'; g.fillRect(0, 0, W, H); letrero('Pausa', W / 2, H / 2, 90, 'center'); }
 }
 function letrero(s, x, y, t, al = 'left') { g.font = `600 ${t}px Cormorant, Georgia, serif`; g.textAlign = al; g.lineWidth = 6; g.strokeStyle = '#000c'; g.strokeText(s, x, y); g.fillStyle = '#f0ddb6'; g.fillText(s, x, y); }
@@ -152,6 +171,7 @@ function vuelta(ahora) {
 }
 function avanza(dt) {
   if (para > 0) { para -= dt; return; } // el parón del golpe
+  if (faltan()) return;
   resto += dt;
   while (resto >= PASO) {
     resto -= PASO; const antesFase = J.fase; paso(J, PASO, { ...M, ...P }); for (const k in P) delete P[k]; J.sucesos.forEach(atiende);
