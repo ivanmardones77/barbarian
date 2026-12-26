@@ -8,7 +8,7 @@ export const FICHAS = {
     idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', firme: [.07, .15], bloqueado: ['mandoble_blocking', 1], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
     dano: { alto: ['mandoble_impact (3)', 1.5], medio: ['mandoble_impact', 1.3], bajo: ['mandoble_impact (4)', 1.1] }, muere: ['mandoble_death (2)', 'mandoble_death'], gana: 'gesto_being cocky', reta: 'mandoble_power up', especial: 'mandoble_high spin attack' },
   orco: { nombre: 'Uruk de brasa', lugar: 0, reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
-    golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], patada: ['hacha_melee attack kick ver. 1', .3, .66],
+    golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], erguido: ['hacha_idle', .5, 1.3], patada: ['hacha_melee attack kick ver. 1', .3, .66],
     idle: 'hacha_idle', anda: 'hacha_walk forward', bloqueo: 'hacha_block idle', bloqueado: ['hacha_block react large', 1.7], agacha: 'hacha_crouch idle', rueda: 'libre_falling to roll',
     dano: { alto: ['hacha_react large from left', 1.3], medio: ['hacha_react large gut', 1.5], bajo: ['hacha_react large from right', 1.6] }, muere: ['bestia_dying', 'bestia_dying'], gana: 'hacha_taunt chest thump', reta: 'hacha_taunt battlecry', especial: 'bestia_roaring' },
 };
@@ -18,7 +18,7 @@ FICHAS.verdugo = { ...FICHAS.orco, nombre: 'Verdugo', grave: .86, lugar: 1, reto
 FICHAS.veterano = { ...FICHAS.verdugo, nombre: 'Veterano', grave: 1.14, lugar: 2, reto: 'Luchar contra el Veterano', caido: 'El Veterano limpia la maza. Ha visto caer a cientos como tú.', glb: 'veterano.glb', estela: 0xc9b79a, aplasta: true, punta: [0, .95, 0], base: [0, .6, 0] };
 // ligera y a una mano; capa = altura del modelo en metros, voz = tono de sus gritos
 FICHAS.duelista = { ...FICHAS.orco, nombre: 'Duelista', lugar: 3, reto: 'Cruzar el puente', caido: 'Saludo, un tajo y silencio. La lava se queda con tu nombre.', pisa: .85, glb: 'duelista.glb', escala: .88, estela: 0xffd2b0, lava: false, voz: 1.45, remata: 'Acaba el duelo', capa: 2.1, punta: [-.1, 1.13, 0], base: [0, .32, 0],
-  golpes: { alto: ['esgrima_alto', .43, .8], medio: ['esgrima_medio', .32, .65], bajo: ['esgrima_bajo', .68, 1.01], giro: ['esgrima_giro', .03, .33] }, vencido: ['esgrima_vencida', .25, .6], patada: ['esgrima_patada', .5, .84],
+  golpes: { alto: ['esgrima_alto', .43, .8], medio: ['esgrima_medio', .32, .65], bajo: ['esgrima_bajo', .68, 1.01], giro: ['esgrima_giro', .03, .33] }, vencido: ['esgrima_vencida', .25, .6], erguido: ['esgrima_guardia', .5, 1.3], patada: ['esgrima_patada', .5, .84],
   idle: 'esgrima_guardia', anda: 'esgrima_paso', bloqueo: 'esgrima_parada', bloqueado: ['esgrima_parado', 1.9], agacha: 'esgrima_agachada',
   dano: { alto: ['esgrima_herida_alto', 1.5], medio: ['esgrima_herida_medio', 1.5], bajo: ['esgrima_herida_bajo', 1.1] }, muere: ['esgrima_muere', 'esgrima_cae'], gana: 'esgrima_gana', reta: 'esgrima_saludo', especial: 'esgrima_giro' };
 FICHAS.orco.hombrera = 'der'; // va aquí para que no la hereden los demás: en el hombro de la cámara le tapaba la cara
@@ -102,8 +102,9 @@ export class Actor {
     else if (e.tipo === 'impacto') { const [c, v] = f.dano[e.golpe] || f.dano.alto; /* el molinete que solo hiere */ this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'patada') { const [c, v] = f.dano.medio; this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'bloqueo' || e.tipo === 'desvio') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; this.alto = e.golpe; const q = PARADA[e.golpe]; if (q) this.para = [...q]; }
-    else if (e.tipo === 'vencido') { const [c] = f.vencido; this.toca(c, { t: .05, vel: .8, fade: .1 }); }
+    else if (e.tipo === 'vencido') { const [c, a] = f.erguido || f.vencido; this.toca(c, { t: f.erguido ? a : .05, vel: .8, fade: .1 }); }
     else if (e.tipo === 'muerte' || (e.tipo === 'remate' && e.corte !== 'cabeza')) this.toca(f.muere[0], { vel: 1.15, fade: .08 });
+    else if (e.golpe === 'giro' && f.erguido) this.yergue(.1); // sin cabeza sigue en pie hasta que lo coge el muñeco
     else if (e.tipo === 'decapita' || e.tipo === 'remate') { this.toca(f.muere[1], { vel: 1, fade: .1 }); }
   }
   // corrige el cuerpo para que la hoja pase por el blanco justo cuando la regla dice que pega
@@ -135,6 +136,7 @@ export class Actor {
   // el golpe que no cuenta no entra: el atacante cede lo justo para que la hoja resbale por fuera
   aparta(dir, D, plano) { let caps = D.cuerpo.mueve(); if (plano) caps = caps.map(c => ({ ...c, p: c.p.clone().setZ(0), q: c.q.clone().setZ(0) })); /* plano: cuenta lo que se ve de lado, no solo el contacto real */ if ((D.x - this.x) * dir < 0) return; for (let n = 0; n < 6 && this.cede < .7; n++) { const m = clava(plano ? this.v.map(v => v.clone().setZ(0)) : this.v, caps); if (m.hondo < .01) break; const s = Math.min(.7 - this.cede, m.hondo * 1.3 + .01); this.cede += s; this.g.position.x -= dir * s; for (const v of this.v) v.x -= dir * s; } this.g.updateMatrixWorld(true); }
   rebota() { this.act.timeScale = -Math.abs(this.act.timeScale) * 1.6 - .5; this.frena = [.11, .35]; } // el acero devuelve la hoja por donde vino
+  yergue(fade) { const [c, a] = this.f.erguido; if (this.nom !== c) this.toca(c, { t: a, vel: .22, fade }); }
   abre() { this.toca(this.f.vencido[0], { t: .05, vel: .9, fade: .14 }); this.vuelta = null; } // el arma se le va y queda vendido
   // una vuelta entera sobre sí mismo que acaba justo cuando el filo llega al cuello
   pirueta() { return this.vuelta === null ? 0 : -2 * Math.PI * (1 - Math.min(1, this.vuelta) ** 1.7); }
@@ -148,7 +150,8 @@ export class Actor {
   paso(dt, L, D, LD) {
     if (this.muneco) { this.muneco.paso(dt, D?.cuerpo.mueve()); this.muneco.posa(); this.g.updateMatrixWorld(true); this.x = this.muneco.p[0].x; if (L) L.x = this.x; if (!this.trozos.some(t => t.vivo)) this.v.forEach((v, i) => v.copy(this.muneco.arma[0]).lerp(this.muneco.arma[1], i ? 1 : .2)); for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt); return; }
     const f = this.f; if (this.vuelta !== null) this.vuelta += dt / this.dura;
-    if (L?.estado === 'vencido' || L?.estado === 'abierto') { const [, a, b] = f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
+    if (L?.estado === 'abierto' && f.erguido && LD?.golpe === 'giro' && LD.estado === 'anuncio') this.yergue(.25); // el giro va al cuello: que no le pille doblado
+    if (L?.estado === 'vencido' || L?.estado === 'abierto') { const [, a, b] = this.nom === f.erguido?.[0] ? f.erguido : f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
     if (L) {
       this.tb = Math.max(0, (this.tb || 0) - dt);
@@ -198,7 +201,7 @@ export class Actor {
     // la carne ocupa justo la sección que ha dejado la hoja
     const w = new T.Vector3(), puntos = bordes.map(([o, a, b, t]) => { const X = o.geometry.attributes.position; o.applyBoneTransform(a, v.fromBufferAttribute(X, a)); o.applyBoneTransform(b, w.fromBufferAttribute(X, b)); return v.lerp(w, t).applyMatrix4(o.matrixWorld).sub(c).clone(); }), r = C.r * this.f.escala;
     const a = munon(r, n, 1, puntos); a.position.copy(c); this.scene.add(a); a.updateMatrixWorld(true); fila[k].attach(a); this.heridas.push({ g: a, eje: n, zona });
-    const b = munon(r, n.clone().negate(), .4, puntos); b.position.copy(c); this.scene.add(b); b.updateMatrixWorld(true); copia.get(fila[k]).attach(b);
+    const b = munon(r, n.clone().negate(), .4, puntos); b.position.copy(c); this.scene.add(b); b.updateMatrixWorld(true); copia.get(fila[k]).attach(b); p.userData.munon = b;
     for (const o of this.mallas) o.material = o.userData.corta; this.sin = { cabeza: [3], brazo: k ? [6] : [5, 6], pierna: (otra ? [16, 17] : [12, 13]).concat(k ? [] : otra ? 15 : 11) }[zona] || [];
     const [vel, gir, R] = { cabeza: [[dir * 1.7, 3.2, .7], [3, 1.5, -dir * 9], .125], torso: [[dir * 1.3, 1.2, .25]], brazo: [[dir * 1.2, 2.4, .8], [4, 2, -dir * 8], 0], pierna: [[dir * 1.1, 1.1, .7], [2, 3, -dir * 6], 0] }[zona], V = new T.Vector3(...vel).addScaledVector(n, .5);
     if (zona === 'torso') { const q = this.puntos(), m = new Muneco(q, { vivos: ALTOS, esc: this.f.escala, arma: this.filoLargo(), vel: q.map(x => V.clone().add(new T.Vector3(-dir * (c.y - x.y) * 1.6, 0, 0))) }); m.viste([...copia]); this.trozos.push(new TrozoVivo(p, m, bote)); }
