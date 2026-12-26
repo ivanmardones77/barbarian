@@ -122,7 +122,7 @@
     const a = y.accion; if (!a || a.clase === 'golpe' || y.golpeados.size || !(pega(J, y) || !hoja(J, y).pega)) return;
     y.golpeados.add(a);
     if (a.clase === 'animo') { y.furia = a.segundos; y.porFuria = a.dano; J.sucesos.push({ q: 'furia', p: y }); }
-    if (a.clase === 'tiro') { const t = { q: 'golpe', x: y.x + y.mira * 120, y: y.y - ALTO_RAYO, suelo: y.y, mira: y.mira, t: 0, de: y, accion: a, dano: fuerza(y, a.dano), dados: new Set() }; J.tiros.push(t); J.sucesos.push({ q: 'lanza', p: t }); }
+    if (a.clase === 'tiro') { const t = { q: 'golpe', x: y.x + y.mira * 120, y: y.y - 330, suelo: y.y, mira: y.mira, t: 0, de: y, accion: a, dano: fuerza(y, a.dano), dados: new Set() }; J.tiros.push(t); J.sucesos.push({ q: 'lanza', p: t }); }
     if (a.clase === 'zona') {
       J.sucesos.push({ q: 'zona', x: y.x, y: y.y, alcance: a.alcance }); rompe(J, y.x - a.alcance, y.x + a.alcance, y.y);
       for (const m of J.malos) if (m.vida > 0 && Math.abs(m.x - y.x) < a.alcance && Math.abs(m.y - y.y) < 210) hiere(J, y, m, fuerza(y, a.dano), 2);

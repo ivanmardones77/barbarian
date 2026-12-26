@@ -97,7 +97,8 @@ let ambiente = null;
 // ---------- mandos ----------
 const M = { izq: 0, der: 0, abajo: 0, bloqueo: 0 }, P = {}, TECLA = { KeyA: 'izq', ArrowLeft: 'izq', KeyD: 'der', ArrowRight: 'der', Space: 'salto', ArrowUp: 'salto', KeyW: 'salto', KeyS: 'abajo', ArrowDown: 'abajo', KeyJ: 'tajo', KeyL: 'bloqueo', KeyK: 'reto' };
 ['KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyY', 'KeyN'].forEach((t, i) => { const a = ACCIONES[i]; if (!a) return; TECLA[t] = 'a' + i; const b = document.createElement('button'); b.dataset.k = 'a' + i; b.setAttribute('aria-label', a.nombre + (a.mana ? `, ${a.mana} de maná` : '')); b.innerHTML = `<img src="arte/ui/${a.icono}.webp" alt=""><span><small>${t[3]}</small></span>`; if (a.mana) b.append(Object.assign(document.createElement('em'), { textContent: a.mana })); $('acciones').append(b); });
-if (ACCIONES.length) $('texto').append(document.createElement('br'), ACCIONES.map((a, i) => 'UIOHYN'[i] + ' ' + a.nombre.toLowerCase()).join(' · ') + '.');
+if (TACTIL) $('texto').innerHTML = 'Cruza el puente y acaba con el Verdugo.<br>Dos toques en una flecha y corres. Tres tajos seguidos, combo.<br>Para el golpe con la guardia a su altura y contesta con un tajo: hace el doble de daño.'; // sin teclas
+else if (ACCIONES.length) $('texto').append(document.createElement('br'), ACCIONES.map((a, i) => 'UIOHYN'[i] + ' ' + a.nombre.toLowerCase()).join(' · ') + '.');
 if (MODOS.botin) $('texto').append(document.createElement('br'), 'Los enemigos y los braseros sueltan vida y maná.');
 const aprieta = (k, si) => { if (k in M) M[k] = si ? 1 : 0; else if (si) P[k] = true; document.querySelector(`[data-k=${k}]`)?.classList.toggle('dado', !!si); };
 addEventListener('keydown', e => {
@@ -105,7 +106,13 @@ addEventListener('keydown', e => {
   const k = TECLA[e.code]; if (!k || !$('cartel').hidden) return; e.preventDefault(); if (!e.repeat) aprieta(k, true);
 });
 addEventListener('keyup', e => { const k = TECLA[e.code]; if (k) aprieta(k, false); });
-addEventListener('blur', () => { for (const k in M) M[k] = 0; });
+const suelta = () => { for (const k in M) aprieta(k, false); };
+addEventListener('blur', suelta);
+const DE_PIE = matchMedia('(pointer: coarse) and (orientation: portrait)'); // en vertical no se juega: la partida espera a que se gire el móvil
+DE_PIE.onchange = () => { suelta(); if (ambiente) DE_PIE.matches ? ambiente.pause() : ambiente.play().catch(() => {}); };
+if (document.fullscreenEnabled && screen.orientation?.lock) { // Android lo gira solo, aunque tenga el giro bloqueado; el iPhone no deja
+  $('girar').hidden = false; $('girar').onclick = () => document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => { $('girar').hidden = true; });
+}
 for (const b of document.querySelectorAll('[data-k]')) {
   b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); aprieta(b.dataset.k, true); };
   b.onpointerup = b.onpointercancel = () => aprieta(b.dataset.k, false);
@@ -247,6 +254,7 @@ function barra(x, y, n, v, max, col) { // el marco es la vara de El descenso: la
 const PASO = 1 / 120; let antes = 0, resto = 0, pie = 0;
 function vuelta(ahora) {
   requestAnimationFrame(vuelta); const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora; if (!J) return;
+  if (DE_PIE.matches) return;
   if (pausa) return pinta(0);
   avanza(dt); pinta(dt);
 }
