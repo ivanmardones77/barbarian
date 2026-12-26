@@ -42,11 +42,12 @@ export function busca(mide, k, holgura, avance) {
 export const apunta = (a, b, x0, dir, eje, c, d, holgura = 0, avance = TOPE.avanza[1]) => busca(k => cruce(corrige(a, x0, dir, eje, k, u), corrige(b, x0, dir, eje, k, w), c, d), [0, 0, 0], holgura, avance);
 // adónde tiene que llegar la hoja: el acero de quien para, la zona del golpe o, si se ha agachado, el hueco donde estaba el cuello
 const P = new T.Vector3(), Q = new T.Vector3();
-export function blanco(golpe, D, LD) {
+export function blanco(golpe, D, LD, lejos = 9) {
   const caps = Object.fromEntries(D.cuerpo.mueve().map(c => [c.nom, c])), arriba = golpe === 'alto' || golpe === 'giro';
   if (LD.bloqueando && golpe !== 'bajo') return [P.copy(D.v[0]).lerp(D.v[1], .3), Q.copy(D.v[0]).lerp(D.v[1], .85), 0];
   if (arriba && (LD.agachado || LD.estado === 'rodar')) return [P.set(D.x, 1.5, 0), Q.set(D.x, 1.6, 0), 0];
-  if (arriba) return [P.copy(caps.cuello.p), Q.copy(caps.cuello.q), .02];
+  if (golpe === 'giro' && lejos < 1) golpe = 'medio'; // pegado no llega al cuello: por encima de un rival bajo pasaba de largo
+  else if (arriba) return [P.copy(caps.cuello.p), Q.copy(caps.cuello.q), .02];
   if (golpe === 'medio') return [P.copy(caps.vientre.q), Q.copy(caps.pecho.p).lerp(caps.pecho.q, .5), caps.pecho.r * .4];
   const [m, p] = Math.abs(caps.musloI.q.x - D.x - .3 * LD.dir) < Math.abs(caps.musloD.q.x - D.x - .3 * LD.dir) ? [caps.musloI, caps.piernaI] : [caps.musloD, caps.piernaD]; // la pierna adelantada
   return [P.copy(m.p).lerp(m.q, .45), Q.copy(p.p).lerp(p.q, .35), p.r * .3];

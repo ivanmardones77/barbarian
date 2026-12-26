@@ -30,6 +30,7 @@ FICHAS.duelista.perfil = { pesos: { patada: 2, alto: 1.7, giro: 1.5, medio: 1.3,
 // parada según la altura del golpe: [cuánto suben los brazos, cuánto gira la hoja], en radianes; el bajo solo se para con el desvío
 // paradas: p, dónde va el puño desde el pecho (delante, arriba, a su derecha) en largos de brazo; d, hacia dónde apunta la hoja; m, la otra mano sube por la hoja esos metros
 // si encadena bloqueos sin contestar va pasando de una a otra
+const FORCEJEO = [{ p: [.72, .1, .1], d: [.42, 1, .12] }]; // brazos por delante y hojas en aspa, a la vista entre los dos
 const GUARDIA = [{ p: [.62, -.05, .1], d: [-.12, 1, -.12] }], PARADAS = {
   alto: [{ p: [.62, .5, .2], d: [-.8, .5, -.35] }, { p: [.55, .3, -.15], d: [.1, .75, .66] }, { p: [.5, -.2, .1], d: [.1, 1, -.15], m: .5 }],
   giro: [{ p: [.55, .1, -.25], d: [.1, 1, -.05] }, { p: [.8, .55, .1], d: [.12, -1, -.2] }],
@@ -135,8 +136,8 @@ export class Actor {
   // levanta el arma con las manos donde deben: la guardia, la parada que pide el golpe que viene y el retroceso al recibirlo
   cubre(dt, L, LD) {
     const G = this.defensa, B = this.miembro; if (LD && ['aviso', 'anuncio', 'paso'].includes(LD.estado)) this.alto = LD.golpe; else if (!this.tb) this.alto = null;
-    const va = L?.bloqueando || (this.tb > 0 && L?.estado === 'guardia'); G.w += ((va ? 1 : 0) - G.w) * (1 - Math.exp(-dt * (va ? 26 : 13))); G.hubo -= dt; if (G.sigue && !this.tb) { G.sigue = false; G.n++; } G.ta += dt; G.toque.multiplyScalar(Math.exp(-dt * 8)); const atras = G.atras * G.ta / .07 * Math.exp(1 - G.ta / .07); /* primero chocan, luego cede */ if (G.w < .01) return;
-    const lista = PARADAS[this.alto] || GUARDIA, s = lista[G.n % lista.length], e = G.ya ? 1 : 1 - Math.exp(-dt * 20), dir = this.tino.dir; G.ya = false; G.p.lerp(PQ[0].set(...s.p), e); G.d.lerp(PQ[0].set(...s.d).normalize(), e); G.m = T.MathUtils.lerp(G.m || 0, s.m || 0, e);
+    const va = L?.bloqueando || L?.estado === 'cruce' || (this.tb > 0 && L?.estado === 'guardia'); if (L?.estado === 'cruce') { this.tb = 0; G.sigue = false; } G.w += ((va ? 1 : 0) - G.w) * (1 - Math.exp(-dt * (va ? 26 : 13))); G.hubo -= dt; if (G.sigue && !this.tb) { G.sigue = false; G.n++; } G.ta += dt; G.toque.multiplyScalar(Math.exp(-dt * 8)); const atras = G.atras * G.ta / .07 * Math.exp(1 - G.ta / .07); /* primero chocan, luego cede */ if (G.w < .01) return;
+    const lista = L?.estado === 'cruce' ? FORCEJEO : PARADAS[this.alto] || GUARDIA, s = lista[G.n % lista.length], e = G.ya ? 1 : 1 - Math.exp(-dt * 20), dir = this.tino.dir; G.ya = false; G.p.lerp(PQ[0].set(...s.p), e); G.d.lerp(PQ[0].set(...s.d).normalize(), e); G.m = T.MathUtils.lerp(G.m || 0, s.m || 0, e);
     const mundo = (v, o) => o.set(v.x * dir, v.y, v.z * dir), [, , mano] = B.der, t = mundo(G.p, new T.Vector3()).multiplyScalar(B.largo).add(this.lugar(this.lomo[2])), h = mano.getWorldPosition(new T.Vector3()), qm = mano.getWorldQuaternion(new T.Quaternion()), hoja = this.arma.localToWorld(new T.Vector3(...this.f.punta)).sub(this.arma.localToWorld(new T.Vector3(...this.f.base))).normalize();
     t.add(G.toque); t.x -= dir * atras * .25; t.y -= atras * .1; const giro = new T.Quaternion().setFromUnitVectors(hoja, mundo(G.d, new T.Vector3()).normalize()).multiply(qm); qm.slerp(giro, G.w); h.lerp(t, G.w);
     this.guarda([...B.der, ...B.izq]); alcanza(B.der, h, PQ[0].set(-dir * .25, -1, dir * .55), qm, B.natural.der); if (!B.dos) return;
@@ -186,10 +187,11 @@ export class Actor {
     if (L) {
       this.tb = Math.max(0, (this.tb || 0) - dt);
       if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) { if (this.nom !== f.bloqueo) this.recula(-.3); this.toca(f.bloqueo, { loop: true, fade: .1 }); } else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
+      if (L.estado === 'cruce') this.toca(f.bloqueo, { loop: true, fade: .12 });
       this.x += (L.x - this.x) * (1 - Math.exp(-dt * (L.estado === 'golpeado' ? 14 : 30))); const d = L.estado === 'rodar' ? L.dirRodar : L.dir, meta = d * (Math.PI / 2 - (L.muerto ? 0 : .2)); this.giro = this.giro === null ? meta : this.giro + (meta - this.giro) * (1 - Math.exp(-dt * 13));
     }
     this.empV += (-220 * this.emp - 16 * this.empV) * dt; this.emp += this.empV * dt; this.cede *= Math.exp(-dt * 5); if (L) this.tino.dir = L.dir; this.g.position.z = L?.estado === 'rodar' ? .85 * Math.sin(Math.PI * Math.min(1, L.t / RODAR.total)) : 0; // la voltereta pasa por delante, no por dentro
-    const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos <= ALCANCE[1] && LD.estado !== 'rodar' && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
+    const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos <= ALCANCE[1] && LD.estado !== 'rodar' && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD, lejos), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
     else if (this.barre > 0) { this.barre -= dt; T0.k[0] += dt * 4; } // tras el desvío la hoja aparta la del rival
     else if (!(L && L.estado === 'paso')) T0.w *= Math.exp(-dt * (L?.estado === 'recup' ? 7 : 12));
     this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); this.devuelve(); this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce(); this.cubre(dt, L, LD); if (this.agonia) this.sufre(dt); if (this.rie >= 0) this.carcajada(dt);

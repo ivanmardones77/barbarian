@@ -1,15 +1,17 @@
 // La pantalla de carga: la espada se pone al rojo con el progreso real
 const $ = i => document.getElementById(i), cl = document.body.classList, espera = ms => new Promise(r => setTimeout(r, ms));
 const CONSEJOS = [
-  'Pulsa bloqueo justo antes del golpe: desvías el acero y el rival queda abierto.',
+  'Bloquea justo antes del golpe: desvías el acero y el rival queda abierto.',
+  'Si los aceros se traban, espera al destello y empuja. Quien se adelanta, pierde el pulso.',
   'Con el rival abierto, contraataca: le quitas media vida. El segundo contraataque es una ejecución.',
   'El golpe bajo no se bloquea: desvíalo o rueda. Su aviso es un anillo, no una estrella.',
   'El giro corta la cabeza si el filo llega justo al cuello: ni pegado ni lejos.',
   'Si te agachas, el golpe alto y el giro te pasan por encima.',
   'Una patada rompe el bloqueo del rival y lo deja aturdido. A ti también te lo pueden hacer.',
   'Cuando el rival se tambalea, vencido, tienes un instante para rematarlo.',
-  'Cada remate corta por un sitio: alto y giro, la cabeza; medio, el torso; bajo, la pierna.',
+  'Cada remate corta por un sitio: giro, la cabeza; alto, el brazo; medio, el torso; bajo, la pierna.',
   'El giro es lento. Si fallas, quedas vendido.',
+  'No aporrees: un golpe parado te frena el brazo y el rival contesta. Para, espera y castiga.',
   'El rival aprende: si repites siempre el mismo golpe, te lo espera.'];
 let hecho = 0, nombre = '', k = Math.floor(Math.random() * CONSEJOS.length);
 $('consejo').textContent = CONSEJOS[k];
