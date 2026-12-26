@@ -236,7 +236,7 @@ function refleja(i) { // la luz del propio escenario se refleja en pieles y meta
   lleva(i, true); A.paso(1, 0); A.uni.uReflOn.value = 0; r.shadowMap.needsUpdate = true; A.fuegos.forEach(l => { l.shadow.needsUpdate = true; }); cc.update(r, scene); reflejos[i] = pm.fromCubemap(cub.texture).texture; tapa.forEach(o => o.visible = true); [brillo.intensity, foco.intensity] = luces; lleva(era, true);
 }
 function encarna(nombre, g, tela) {
-  const a = new Actor(FICHAS[nombre], g, scene, tela); for (const m of a.mats) { m.envMap = reflejos[lugares.indexOf(A)]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; if (/^(tira|malla)/.test(m.name)) { m.roughness = .92; m.envMapIntensity = .3; } /* pelo y pelaje: brillaban como virutas de metal */ } return a;
+  const a = new Actor(FICHAS[nombre], g, scene, tela); for (const m of a.mats) { m.envMap = reflejos[lugares.indexOf(A)]; m.envMapIntensity = a.f.lava ? 1.2 : 1.8; if (/^(tira|malla|pc capas)/.test(m.name)) { m.roughness = .92; m.envMapIntensity = .3; } /* pelo y pelaje: brillaban como virutas de metal */ } return a;
 }
 const abierto = q => { for (const z of ['cabeza', 'brazo', 'pierna']) q.corta(z, 1); /* entre las tres salen todos los materiales de corte: el que falte congela el juego medio segundo en pleno remate */ for (const t of [...q.trozos, ...q.heridas]) t.g.traverse(o => { o.frustumCulled = false; }); };
 async function construye(n) {
