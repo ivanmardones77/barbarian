@@ -10,10 +10,11 @@ addEventListener('resize', mide); mide();
 
 // ---------- carga ----------
 const TACTIL = matchMedia('(pointer: coarse)').matches, K = TACTIL ? .5 : 1; // en el móvil los personajes van a media resolución: la cuarta parte de memoria
-const IM = {}, img = n => new Promise((ok, mal) => { const i = new Image(); i.onload = () => (K < 1 && HOJAS[n.replace(/\d+$/, '')] ? createImageBitmap(i, { resizeWidth: i.width * K, resizeHeight: i.height * K, resizeQuality: 'high' }) : createImageBitmap(i)).then(b => { IM[n] = b; g.drawImage(b, 0, 0, 1, 1); ok(); }, mal); // ya descomprimida y subida a la gráfica: sin tirón al estrenarla
-  i.onerror = () => mal(Error('No se ha podido abrir arte/' + n + '.webp')); i.src = `arte/${n}.webp`; });
-const lista = [...['barbaro', 'orco', 'verdugo'].flatMap(q => [...new Set(Object.values(HOJAS[q]).flatMap(a => a.f.map(f => q + (f[6] || ''))))]), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'].reduce((antes, n) => antes.then(() => img(n)), Promise.resolve()).then(escena); // de una en una, para no abrirlas todas a la vez
-lista.catch(e => { $('titulo').textContent = 'Falta un archivo'; $('texto').textContent = e.message; $('jugar').hidden = true; });
+const IM = {}, baja = n => new Promise((ok, mal) => { const i = new Image(), r = `arte/${K < 1 && HOJAS[n.replace(/\d+$/, '')] ? 'media/' : ''}${n}.webp`; i.onload = () => ok(i); i.onerror = () => mal(Error('No se ha podido abrir ' + r)); i.src = r; });
+let cargado = 0; const carga = x => { cargado += x; $('jugar').textContent = `Cargando ${Math.round(cargado * 100)} %`; };
+const lista = [...['barbaro', 'orco', 'verdugo'].flatMap(q => [...new Set(Object.values(HOJAS[q]).flatMap(a => a.f.map(f => q + (f[6] || ''))))]), 'fondo', 'puente', 'lava', 'estandarte', 'sangre'].map((n, i, todas) => { const p = baja(n); p.then(() => carga(1 / todas.length), () => {}); return [n, p]; }) // se bajan todas a la vez
+  .reduce((antes, [n, p]) => antes.then(() => p).then(i => createImageBitmap(i)).then(b => { IM[n] = b; g.drawImage(b, 0, 0, 1, 1); }), Promise.resolve()).then(escena); // y se descomprimen de una en una; ya quedan en la gráfica, sin tirón al estrenarlas
+lista.then(() => { $('jugar').textContent = 'Jugar'; $('jugar').disabled = false; }, e => { $('titulo').textContent = 'Falta un archivo'; $('texto').textContent = e.message; $('jugar').hidden = true; });
 
 // ---------- escenario ----------
 const KP = 1.15, YP = SUELO - 50 * KP, trozos = []; // el suelo pisado está 50 px por debajo del borde de la lámina
@@ -64,8 +65,7 @@ for (const b of document.querySelectorAll('[data-k]')) {
   b.onpointerup = b.onpointercancel = () => aprieta(b.dataset.k, false);
   b.tabIndex = -1; // con teclado ya está su tecla
 }
-$('jugar').onclick = async () => {
-  $('jugar').disabled = true; await lista; $('jugar').disabled = false;
+$('jugar').onclick = () => {
   if (!ac) { ac = true; ambiente = new Audio('arte/son/puente1.mp3'); ambiente.loop = true; ambiente.volume = .35; ambiente.play().catch(() => {}); }
   J = nuevo(HOJAS); cosas = []; cam = 0; pausa = false; $('cartel').hidden = true; $('mandos').hidden = false; $('jugar').blur();
 };
