@@ -5,17 +5,23 @@
     largo: 9600,
     tramos: [[-400, 2300], [2570, 4350], [4640, 6500], [6780, 10200]],
     repisas: [[1450, 520, 560], [3150, 620, 550], [5250, 480, 570], [5850, 420, 390]], // x, ancho, y
-    malos: [['orco', 1500], ['orco', 2050], ['orco', 2980], ['orco', 3500, 550], ['orco', 4100], ['orco', 5000], ['orco', 5450, 570], ['orco', 6200], ['orco', 7300], ['orco', 7650], ['verdugo', 9100]],
+malos: [], // salen de personajes.js
   };
-  const FICHAS = {
-    barbaro: { vida: 10, cuerpo: 70 },
-    orco: { vida: 2, cuerpo: 75, anda: 150, alcance: 310, espera: [.5, 1.3], dano: 1, bajo: .35 },
-    hechicero: { vida: 2, cuerpo: 60, anda: 110, alcance: 900, espera: [1.2, 2.2], dano: 1, bajo: .45, lanza: { golpe: 640, bajo: 500 } }, // no pega: rayo a la altura del pecho y fuego por el suelo, en píxeles por segundo
-    verdugo: { vida: 9, cuerpo: 95, anda: 120, alcance: 300, espera: [.5, 1], dano: 2, bajo: .5 },
-  };
+  // Quién hay y dónde está: personajes.js, que escribe herramientas/estudio.py. En la ficha de un rival, `lanza` es que no pega: rayo a la altura del pecho y fuego por el suelo, en píxeles por segundo;
+  // `vista`, a qué distancia te ve; `jefe`, que hay que vencerlo para ganar y solo se tambalea con golpes de dos.
+  const FICHAS = {}, NOMBRES = {}, JUGADORES = [];
+  function reparto(P) {
+    for (const o of [FICHAS, NOMBRES]) for (const k in o) delete o[k]; JUGADORES.length = NIVEL.malos.length = 0;
+    for (const [q, p] of Object.entries(P)) { FICHAS[q] = p.ficha; NOMBRES[q] = p.nombre; if (p.uso === 'jugador') JUGADORES.push(q); for (const [x, y] of p.sitios) NIVEL.malos.push([q, x, y]); }
+    NIVEL.malos.sort((a, b) => !!FICHAS[a[0]].jefe - !!FICHAS[b[0]].jefe || a[1] - b[1]);
+  }
+  reparto(raiz.PERSONAJES);
+  // A un jugador nuevo le bastan doce movimientos: los demás se hacen con el más parecido.
+  const PARECIDO = { cruzado: 'tajo', vertical: 'tajo', contra: 'cruzado', sube: 'vertical', tajoanda: 'tajo', tajocorre: 'tajo', altochoca: 'alto', bajochoca: 'bajo', corre: 'anda', aterriza: 'agacha', reto: 'quieto', rabia: 'reto', guardia: 'reto', reto2: 'reto' };
+  for (const q of JUGADORES) if (raiz.HOJAS[q]) for (const a in PARECIDO) raiz.HOJAS[q][a] ??= a.endsWith('choca') ? { ...raiz.HOJAS[q][PARECIDO[a]], f: raiz.HOJAS[q][PARECIDO[a]].f.slice(-1), ms: 420 } : raiz.HOJAS[q][PARECIDO[a]];
   const LARGO_TAJO = 420; // hasta dónde llega la espada desde el centro del cuerpo
   const DANO = { tajo: 1, tajoanda: 1, contra: 2, sube: 2, cruzado: 1, vertical: 2, tajocorre: 2 }; // contra y sube salen desde la guardia; sube también en el aire
-  const CORRE = 700, AVANZA = { tajoanda: ANDA, tajocorre: CORRE }; // tajos que ganan terreno hasta soltar el golpe
+  const CORRE = 700, AVANZA = { tajoanda: 'anda', tajocorre: 'corre' }, PIES = { anda: ANDA, corre: CORRE }; // tajos que ganan terreno hasta soltar el golpe
   const COMBO = { tajo: 'cruzado', tajoanda: 'cruzado', tajocorre: 'cruzado', cruzado: 'vertical' }; // J seguido: tres golpes
   const GESTOS = ['reto', 'rabia', 'guardia', 'reto2']; // K los va alternando
   const GUARDIA = { alto: 'golpe', altochoca: 'golpe', bajo: 'bajo', bajochoca: 'bajo' }; // cada guardia para un golpe del rival
@@ -32,9 +38,9 @@
     return o[o.length - 1];
   }
 
-  function nuevo(hojas, azar = Math.random) {
+  function nuevo(hojas, azar = Math.random, quien = JUGADORES[0]) {
     const pj = (tipo, x, y, mira) => ({ tipo, x, y, vx: 0, vy: 0, mira, aire: false, vida: FICHAS[tipo].vida, anim: 'quieto', t: 0, golpeados: null, intocable: 0, vendido: 0, pide: 0, espera: .6 });
-    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj('barbaro', 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => pj(q, x, y || SUELO, -1)), sucesos: [], tiros: [], bajas: 0, gestos: 0 };
+    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj(quien, 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => pj(q, x, y || SUELO, -1)), sucesos: [], tiros: [], bajas: 0, gestos: 0 };
     return J;
   }
   const hoja = (J, p) => J.hojas[p.tipo][p.anim];
@@ -62,7 +68,7 @@
     const lado = Math.sign(b.x - a.x) || a.mira;
     J.sucesos.push({ q: 'golpe', de: a.tipo, a: b.tipo, x: b.x, y: b.y - 270 * E, lado, mata: b.vida <= 0 });
     if (b.vida <= 0) { b.vx = lado * 160; empieza(b, 'muere'); if (b !== J.yo) J.bajas++; }
-    else if (b.tipo !== 'verdugo' || dano > 1) { b.vx = lado * 260; empieza(b, 'herido'); } // el jefe solo se tambalea con los contraataques
+    else if (!FICHAS[b.tipo].jefe || dano > 1) { b.vx = lado * 260; empieza(b, 'herido'); } // el jefe solo se tambalea con los contraataques
   }
 
   function choca(J, y, m) { // golpe parado: chispas, y el rival queda vendido un momento
@@ -73,7 +79,7 @@
 
   function paso(J, dt, k) { // k: izq, der, abajo, bloqueo mantenidos; salto, tajo, reto recién pulsados
     J.t += dt; J.sucesos.length = 0;
-    const y = J.yo, muerto = y.vida <= 0;
+    const y = J.yo, muerto = y.vida <= 0, pies = { ...PIES, ...FICHAS[y.tipo] };
     y.t += dt; y.intocable -= dt;
     if (J.fase !== 'juega') k = {};
     const ocupado = (ataca(y) || [...GESTOS, 'herido', 'muere', 'altochoca', 'bajochoca'].includes(y.anim)) && !acabada(J, y);
@@ -95,8 +101,8 @@
         const tierra = !y.aire && !pegando && !retando, cubre = k.bloqueo && tierra, abajo = k.abajo && tierra && !cubre, enchoque = y.anim.endsWith('choca') && !acabada(J, y);
         const quieto = (pegando && !y.aire && !AVANZA[y.anim]) || retando || cubre || abajo || enchoque;
         if (enchoque) y.vx *= Math.pow(.01, dt);
-        else y.vx = quieto ? 0 : AVANZA[y.anim] && pegando ? (cuadro(hoja(J, y), y.t) < hoja(J, y).pega[0] ? y.mira * AVANZA[y.anim] : 0) : // clava los pies al soltar el golpe
-          d * (y.corre ? CORRE : ANDA * (y.aire ? 1.25 : 1));
+        else y.vx = quieto ? 0 : AVANZA[y.anim] && pegando ? (cuadro(hoja(J, y), y.t) < hoja(J, y).pega[0] ? y.mira * pies[AVANZA[y.anim]] : 0) : // clava los pies al soltar el golpe
+          d * (y.corre ? pies.corre : pies.anda * (y.aire ? 1.25 : 1));
         if (d && !pegando && !retando && !enchoque) y.mira = d;
         if (!pegando && !retando && !enchoque) pon(y, cubre ? (k.abajo ? 'bajo' : 'alto') : abajo ? 'agacha' : !d && !y.aire && y.anim === 'aterriza' && !acabada(J, y) ? 'aterriza' : y.aire ? 'salto' : d ? (y.corre ? 'corre' : 'anda') : 'quieto');
       }
@@ -111,12 +117,12 @@
     }
     if (ataca(y) && pega(J, y)) for (const m of J.malos) {
       const dx = (m.x - y.x) * y.mira;
-      if (m.vida > 0 && !y.golpeados.has(m) && dx > -60 && dx < LARGO_TAJO * E + FICHAS[m.tipo].cuerpo && Math.abs(m.y - y.y) < 210) { y.golpeados.add(m); hiere(J, y, m, DANO[y.anim]); }
+      if (m.vida > 0 && !y.golpeados.has(m) && dx > -60 && dx < LARGO_TAJO * E + FICHAS[m.tipo].cuerpo && Math.abs(m.y - y.y) < 210) { y.golpeados.add(m); hiere(J, y, m, DANO[y.anim] * (FICHAS[y.tipo].fuerza || 1)); }
     }
     for (const m of J.malos) malo(J, m, dt);
     J.tiros = J.tiros.filter(t => vuela(J, t, dt));
     if (J.fase === 'juega' && y.vida <= 0) { J.fase = 'muerto'; J.fin = J.t; }
-    if (J.fase === 'juega' && J.malos.every(m => m.tipo !== 'verdugo' || m.vida <= 0)) { J.fase = 'gana'; J.fin = J.t; }
+    if (J.fase === 'juega' && J.malos.every(m => !FICHAS[m.tipo].jefe || m.vida <= 0)) { J.fase = 'gana'; J.fin = J.t; }
   }
 
   const ALTO_RAYO = 230;
@@ -153,7 +159,7 @@
       m.mira = Math.sign(dx) || 1; m.espera -= dt;
       const mismo = Math.abs(y.y - m.y) < 200 && y.vida > 0;
       if (Math.abs(dx) < f.alcance && mismo) { m.vx = 0; if (m.espera <= 0) { empieza(m, J.azar() < f.bajo ? 'bajo' : 'golpe'); m.espera = f.espera[0] + J.azar() * (f.espera[1] - f.espera[0]); J.sucesos.push({ q: 'amaga', p: m }); } else pon(m, 'quieto'); }
-      else if (mismo && m.espera < 1.2 && Math.abs(dx) < 1100) { m.vx = m.mira * f.anda; pon(m, 'anda'); }
+      else if (mismo && m.espera < 1.2 && Math.abs(dx) < (f.vista || 1100)) { m.vx = m.mira * f.anda; pon(m, 'anda'); }
       else { m.vx = 0; pon(m, 'quieto'); }
       for (const o of J.malos) if (o !== m && o.vida > 0 && o.y === m.y && (o.x - m.x) * m.mira > 0 && Math.abs(o.x - m.x) < 170 && m.anim === 'anda') { m.vx = 0; pon(m, 'quieto'); } // no se amontonan
     }
@@ -161,5 +167,5 @@
     m.x = Math.max(t[0] + 40, Math.min(t[1] - 40, m.x + m.vx * dt)); // no se tiran solos a la lava
   }
 
-  raiz.REGLAS = { E, SUELO, LAVA, NIVEL, FICHAS, nuevo, paso, cuadro, dura };
+  raiz.REGLAS = { E, SUELO, LAVA, NIVEL, FICHAS, NOMBRES, JUGADORES, reparto, nuevo, paso, cuadro, dura };
 })(typeof window === 'undefined' ? globalThis : window);
