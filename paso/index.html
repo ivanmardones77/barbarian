@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>BARBARIAN · El paso de lava</title>
+<style>
+@font-face { font-family: Cormorant; src: url(arte/cormorant-garamond.woff2); font-weight: 300 700 }
+* { box-sizing: border-box; margin: 0 }
+html, body { height: 100%; background: #070403; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; color: #ecd9b8; font-family: Cormorant, Georgia, serif }
+canvas { position: absolute; inset: 0; margin: auto; display: block }
+#cartel { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2.2vmin; text-align: center; background: radial-gradient(#0007, #000d); padding: 4vmin }
+#cartel[hidden], #mandos[hidden] { display: none !important }
+#cartel img { width: min(62vw, 90vmin) }
+#cartel h1 { font-size: 7vmin; font-weight: 600; letter-spacing: .04em }
+#cartel p { font-size: max(17px, 2.7vmin); max-width: 34em; line-height: 1.35 }
+button { font: 600 max(16px, 2.5vmin) Cormorant, Georgia, serif; color: #f3dfb9; background: #2a140ce0; border: 2px solid #a8783a; border-radius: 10px; min-width: 52px; min-height: 52px; padding: .45em .9em; cursor: pointer; touch-action: none }
+button:hover { background: #4a2110 } button:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px }
+button.dado { background: #8c3514 }
+#mandos { position: absolute; inset: auto 0 0 0; padding: 0 max(2vmin, env(safe-area-inset-right)) max(2vmin, env(safe-area-inset-bottom)) max(2vmin, env(safe-area-inset-left)); display: flex; justify-content: space-between; align-items: end; pointer-events: none }
+#mandos div { display: flex; gap: 1.4vmin } #mandos button { pointer-events: auto } #mandos small { font-size: .72em; opacity: .75; display: block; font-weight: 500 }
+@media (max-aspect-ratio: 1/1) { canvas { margin: 12vh auto auto } #mandos { flex-direction: column; align-items: center; gap: 2.5vmin; padding-bottom: 8vh } }
+@media (pointer: coarse) { #mandos button { min-width: 15vmin; min-height: 15vmin } #mandos small { display: none } }
+</style>
+<canvas id="c" aria-label="Juego de acción lateral"></canvas>
+<div id="mandos" hidden>
+  <div><button data-k="izq" aria-label="Izquierda">◀<small>A</small></button><button data-k="der" aria-label="Derecha">▶<small>D</small></button><button data-k="abajo" aria-label="Abajo">▼<small>S</small></button></div>
+  <div><button data-k="reto">Retar<small>K</small></button><button data-k="bloqueo">Bloquear<small>L</small></button><button data-k="salto">Saltar<small>Espacio</small></button><button data-k="tajo">Tajo<small>J</small></button></div>
+</div>
+<div id="cartel"><img src="arte/logo.webp" alt="BARBARIAN"><h1 id="titulo">El paso de lava</h1><p id="texto">Cruza el puente y acaba con el Verdugo.<br>A y D andar (dos toques, correr) · S agacharse · Espacio saltar · K retar<br>J tajo (tres seguidos, combo) · L bloquear (con S, por abajo)<br>Para el golpe con la guardia a su altura y contesta con un tajo: hace el doble de daño.</p><button id="jugar">Jugar</button></div>
+<script src="arte/barbaro.js"></script><script src="arte/orco.js"></script><script src="arte/verdugo.js"></script>
+<script src="reglas.js"></script><script src="juego.js"></script>
+</html>
