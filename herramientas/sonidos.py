@@ -4,10 +4,10 @@ import sys, glob, os, subprocess, numpy as np
 from scipy.signal import butter, sosfilt
 S = 48000; DE = sys.argv[1]
 # elegidas a mano mirando la tabla; de hacha solo salieron retumbos y usa los silbidos más graves de la espada. En los fondos se suman las tomas: cuerpo grave y detalle agudo
-FIJO = {'corte': [12, 13], 'hacha': [1, 11], 'fuego': [2, 11], 'cripta': [1, 11], 'trono': [11], 'puente': [2, 11], 'grada': [1]} | {k: [int(x) for x in v.split(',')] for k, v in (a.split('=') for a in sys.argv[2:])}
+FIJO = {'corte': [12, 13], 'hacha': [1, 11], 'fuego': [2, 11], 'cripta': [1, 11], 'trono': [11], 'puente': [2, 11], 'grada': [1], 'rie': [1]} | {k: [int(x) for x in v.split(',')] for k, v in (a.split('=') for a in sys.argv[2:])}
 # nombre: (cuántas, segundos máximos, nivel dB RMS en 50 ms del ataque)
 QUE = dict(acero=(3, 1.8, -11), desvio=(2, 1.6, -10), corte=(2, .5, -10), hacha=(2, .6, -11), carne=(3, .6, -10), tajo=(2, 1.4, -9), hueso=(2, .6, -11), bombo=(1, 1.6, -6), timbal=(2, .8, -6), paso=(3, .4, -13),
-           cadena=(1, 2.2, -14), cuerno=(1, 4, -11), vitor=(2, 4, -12), ruge=(1, 2.8, -6), jadeo=(3, .6, -7), quejaB=(2, .8, -6), muereB=(1, 2.4, -6), quejaO=(2, .9, -7), muereO=(1, 2.8, -7), gruñe=(3, 1.2, -7))
+           cadena=(1, 2.2, -14), cuerno=(1, 4, -11), vitor=(2, 4, -12), ruge=(1, 2.8, -6), jadeo=(3, .6, -7), quejaB=(2, .8, -6), muereB=(1, 2.4, -6), quejaO=(2, .9, -7), rie=(1, 4, -6), muereO=(1, 2.8, -7), gruñe=(3, 1.2, -7))
 CICLO, MARGEN = 7, .25; LECHO = ('grada', 'fuego', 'cripta', 'trono', 'puente')  # CICLO igual que en src/audio.js
 
 def abre(f): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-ac', '1', '-ar', str(S), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).astype(float)

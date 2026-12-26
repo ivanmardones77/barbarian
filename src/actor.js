@@ -1,11 +1,11 @@
 // Personaje en pantalla: animación por tramos, filo, corte de cabeza.
 import * as T from '../vendor/three.module.min.js';
-import { sombraLigera, sombraJunta } from './sombra.js'; import { munon, Trozo, TrozoVivo } from './gore.js'; import { Muneco, PUNTOS, ARRIBA as ALTOS, ABAJO as BAJOS } from './ragdoll.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { RUIDO } from './ruido.glsl.js';
+import { sombraLigera, sombraJunta } from './sombra.js'; import { munon, Trozo, TrozoVivo } from './gore.js'; import { Muneco, PUNTOS, ARRIBA as ALTOS, ABAJO as BAJOS } from './ragdoll.js'; import { creaCapa } from './capa.js'; import { creaCuerpo, apunta, busca, blanco, clava, cruce } from './choque.js'; import { GOLPES, RODAR, ALCANCE } from './combate.js'; import { alcanza, mira } from './miembros.js'; import { RUIDO } from './ruido.glsl.js';
 // pega = segundo del clip en que el filo cruza al rival (medido con herramientas/mide_golpes.py)
 export const FICHAS = {
   barbaro: { nombre: 'Coloso', pisa: .78, glb: 'barbaro.glb', escala: .92, estela: 0xbfd4ff, punta: [0, 1.19, 0], base: [0, .12, 0], lava: false,
     golpes: { alto: ['mandoble_slash', .22, .67], medio: ['mandoble_slash (3)', .52, .97], bajo: ['mandoble_slash (5)', .14, .53], giro: ['mandoble_high spin attack', .03, .355] }, vencido: ['mandoble_impact (5)', .25, .6], patada: ['mandoble_kick', .32, .70],
-    idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_blocking', firme: [.07, .15], bloqueado: ['mandoble_blocking', 1], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
+    idle: 'mandoble_idle', anda: 'mandoble_walk', bloqueo: 'mandoble_idle', bloqueado: ['mandoble_idle', 1], agacha: 'mandoble_crouching', rueda: 'libre_falling to roll',
     dano: { alto: ['mandoble_impact (3)', 1.5], medio: ['mandoble_impact', 1.3], bajo: ['mandoble_impact (4)', 1.1] }, muere: ['mandoble_death (2)', 'mandoble_death'], gana: 'gesto_being cocky', reta: 'mandoble_power up', especial: 'mandoble_high spin attack' },
   orco: { nombre: 'Uruk de brasa', lugar: 0, reto: 'Entrar al foso', caido: 'La ceniza cubre tu nombre. El uruk espera otro rival.', pisa: 1.05, glb: 'orco.glb', escala: .88, estela: 0xff7a35, punta: [.05, 1.19, 0], base: [0, .55, 0], lava: true,
     golpes: { alto: ['hacha_melee attack backhand', .62, 1.07], medio: ['hacha_melee attack downward', .45, .88], bajo: ['hacha_melee attack 360 low', .55, 1.03], giro: ['hacha_melee attack backhand', .62, 1.07] }, vencido: ['hacha_react large gut', .45, .8], erguido: ['hacha_idle', .5, 1.3], patada: ['hacha_melee attack kick ver. 1', .3, .66],
@@ -28,7 +28,13 @@ FICHAS.verdugo.perfil = { pesos: { giro: 2.5, alto: 1.3 }, lee: 2, amago: .5 }; 
 FICHAS.veterano.perfil = { pesos: { bloqueo: 2, bajo: 1.5 }, reac: 1.3, lee: 3, castiga: 1.2, calma: 1.2 }; // muralla: para, lee y castiga; hay que desviarle
 FICHAS.duelista.perfil = { pesos: { patada: 2, alto: 1.7, giro: 1.5, medio: 1.3, bajo: 1.5 }, aviso: .85, calma: .6, amago: 1.5, lee: 2.5, reac: 1.2, castiga: 1.2 }; // rápida: avisa menos, no para de atacar y amaga
 // parada según la altura del golpe: [cuánto suben los brazos, cuánto gira la hoja], en radianes; el bajo solo se para con el desvío
-const PARADA = { alto: [.5, .35], giro: [.42, .2], medio: [-.12, -.3], bajo: [-.5, -1.5] };
+// paradas: p, dónde va el puño desde el pecho (delante, arriba, a su derecha) en largos de brazo; d, hacia dónde apunta la hoja; m, la otra mano sube por la hoja esos metros
+// si encadena bloqueos sin contestar va pasando de una a otra
+const GUARDIA = [{ p: [.62, -.05, .1], d: [-.12, 1, -.12] }], PARADAS = {
+  alto: [{ p: [.62, .5, .2], d: [-.8, .5, -.35] }, { p: [.55, .3, -.15], d: [.1, .75, .66] }, { p: [.5, -.2, .1], d: [.1, 1, -.15], m: .5 }],
+  giro: [{ p: [.55, .1, -.25], d: [.1, 1, -.05] }, { p: [.8, .55, .1], d: [.12, -1, -.2] }],
+  medio: [{ p: [.6, -.12, .2], d: [.05, 1, -.3] }, { p: [.8, .42, .05], d: [.2, -1, .15] }, { p: [.62, -.1, -.3], d: [.12, 1, .32] }],
+};
 const PQ = [new T.Vector3(), new T.Vector3(), new T.Vector3()], ARRIBA = new T.Vector3(0, 1, 0), EJE = new T.Vector3(), GIRO = new T.Quaternion(), PADRE = new T.Quaternion(), MM = new T.Matrix4();
 // por dónde puede ir cada tajo: huesos en fila, margen a lo largo de ellos y grosor de la carne por si la malla no cierra
 const CORTES = { cabeza: { fila: ['Neck', 'Head'], margen: [.2, .8], r: .085 }, brazo: { fila: ['LeftArm', 'LeftForeArm', 'LeftHand'], margen: [.3, .8], r: .06 }, torso: { fila: ['Hips', 'Spine', 'Spine1', 'Spine2'], margen: [.35, .85], r: .19 }, pierna: { fila: ['LeftUpLeg', 'LeftLeg', 'LeftFoot'], margen: [.3, .8], r: .085 } };
@@ -77,7 +83,10 @@ export class Actor {
     // la hoja en el instante en que pega cada golpe, con los pies en el origen y mirando a +z: de ahí sale cuánto hay que corregir
     this.cuerpo = creaCuerpo(this); this.lomo = ['Spine', 'Spine1', 'Spine2'].map(n => Object.values(this.hueso).find(b => b.name.endsWith(n))); this.tino = { k: [0, 0, 0], w: 0, dir: 1 }; this.emp = this.empV = this.cede = 0; this.filo = {}; this.g.position.set(0, 0, 0); this.g.rotation.y = 0;
     for (const [n, [c, , pega]] of [...Object.entries(ficha.golpes), ['para', [ficha.bloqueo, 0, 0]]]) { const a = this.ac[c]; a.reset().play(); a.time = pega; this.mix.update(0); this.g.updateMatrixWorld(true); this.filo[n] = [this.arma.localToWorld(new T.Vector3(...ficha.base)), this.arma.localToWorld(new T.Vector3(...ficha.punta)), this.lomo[1].getWorldPosition(new T.Vector3())]; a.stop(); }
-    const hu = e => Object.values(this.hueso).find(b => e.test(b.name)); this.brazos = [hu(/LeftShoulder$/), hu(/RightShoulder$/), mano]; this.para = [0, 0]; this.alto = null;
+    const hu = e => Object.values(this.hueso).find(b => e.test(b.name)); this.brazos = [hu(/LeftShoulder$/), hu(/RightShoulder$/), mano]; this.alto = null; const lado = n => ['Arm', 'ForeArm', 'Hand'].map(k => hu(new RegExp(n + k + '$')));
+    { const a = this.ac[ficha.idle]; a.reset().play(); this.mix.update(0); this.g.updateMatrixWorld(true); const D = this.miembro = { der: lado('Right'), izq: lado('Left') }; D.largo = D.der[0].getWorldPosition(new T.Vector3()).distanceTo(D.der[1].getWorldPosition(new T.Vector3())) * 2; D.natural = { der: D.der[2].quaternion.clone(), izq: D.izq[2].quaternion.clone() };
+      const e = this.arma.localToWorld(new T.Vector3(...ficha.base)), f = this.arma.localToWorld(new T.Vector3(...ficha.punta)), z = D.izq[2].getWorldPosition(new T.Vector3()); D.zurda = new T.Matrix4().copy(mano.matrixWorld).invert().multiply(D.izq[2].matrixWorld); D.dos = z.sub(e).cross(f.sub(e).normalize()).length() < .16; a.stop(); }
+    this.agarre = agarre; this.agonia = null; this.rie = -1; this.defensa = { w: 0, n: 0, hubo: 0, atras: 0, ta: 0, racha: 0, toque: new T.Vector3(), p: new T.Vector3(), d: new T.Vector3(0, 1, 0) };
     if (ficha.hombrera) { // media vuelta alrededor del pecho: giro y no espejo, así no invierte caras
       const h = this.hueso.Hombrera, sk = this.mallas.find(m => m.skeleton.bones.includes(h)).skeleton, bind = b => sk.boneInverses[sk.bones.indexOf(b)].clone().invert(), z = new T.Vector3().setFromMatrixPosition(bind(hu(/LeftArm$/))).z, piv = new T.Object3D(), M = () => new T.Matrix4();
       bind(this.brazos[1]).invert().multiply(M().makeTranslation(0, 0, z)).multiply(M().makeRotationY(Math.PI)).multiply(M().makeTranslation(0, 0, -z)).multiply(bind(this.brazos[0])).decompose(piv.position, piv.quaternion, piv.scale); this.brazos[1].add(piv); piv.add(h);
@@ -101,7 +110,7 @@ export class Actor {
     else if (e.tipo === 'rodar') this.toca(f.rueda, { t: .2, vel: 1.55 / .9, fade: .08 });
     else if (e.tipo === 'impacto') { const [c, v] = f.dano[e.golpe] || f.dano.alto; /* el molinete que solo hiere */ this.toca(c, { vel: v, fade: .05 }); }
     else if (e.tipo === 'patada') { const [c, v] = f.dano.medio; this.toca(c, { vel: v, fade: .05 }); }
-    else if (e.tipo === 'bloqueo' || e.tipo === 'desvio') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; this.alto = e.golpe; const q = PARADA[e.golpe]; if (q) this.para = [...q]; }
+    else if (e.tipo === 'bloqueo' || e.tipo === 'desvio') { const [c, v] = f.bloqueado; this.toca(c, { t: .05, vel: v, fade: .04 }); this.tb = .28; this.alto = e.golpe; const G = this.defensa; G.racha = G.hubo > 0 ? Math.min(4, G.racha + 1) : 0; Object.assign(G, { w: 1, ya: true, sigue: true, hubo: 3, atras: .5 + .12 * G.racha, ta: 0 }); G.toque.set(0, 0, 0); } // cada golpe que para sin contestar le echa más atrás
     else if (e.tipo === 'vencido') { const [c, a] = f.erguido || f.vencido; this.toca(c, { t: f.erguido ? a : .05, vel: .8, fade: .1 }); }
     else if (e.tipo === 'muerte' || (e.tipo === 'remate' && e.corte !== 'cabeza')) this.toca(f.muere[0], { vel: 1.15, fade: .08 });
     else if (e.golpe === 'giro' && f.erguido) this.yergue(.1); // sin cabeza sigue en pie hasta que lo coge el muñeco
@@ -123,15 +132,36 @@ export class Actor {
   }
   // tajo en la piel: el plano que barre la hoja, guardado en la pose de reposo para que se mueva con el cuerpo
   marca(p, n, hueso, r = .13) { const o = this.mallas.find(m => m.skeleton.bones.includes(hueso)), sk = o.skeleton, M = MM.copy(sk.boneInverses[sk.bones.indexOf(hueso)]).invert().multiply(hueso.matrixWorld.clone().invert()), i = this.nt++ % 3, c = p.clone().applyMatrix4(M).divideScalar(this.H); this.uTajo.value[i].set(c.x, c.y, c.z, r / this.H / this.f.escala); this.uPlano.value[i].copy(n).transformDirection(M); }
-  // lleva los brazos y la hoja a la altura del golpe que viene, y los sacude al recibirlo
+  // levanta el arma con las manos donde deben: la guardia, la parada que pide el golpe que viene y el retroceso al recibirlo
   cubre(dt, L, LD) {
-    if (LD && ['aviso', 'anuncio', 'paso'].includes(LD.estado)) this.alto = LD.golpe; else if (!this.tb) this.alto = null;
-    const q = (L?.bloqueando || (this.tb > 0 && L?.estado === 'guardia')) && PARADA[this.alto] || [0, 0], k = 1 - Math.exp(-dt * 26); this.para = this.para.map((v, i) => v + (q[i] - v) * k);
-    const [b, m] = this.para, w = Math.max(0, this.emp) * 1.1; if (Math.abs(b) + Math.abs(m) + w < .01) return;
-    this.quietos = this.brazos.map(h => h.quaternion.clone()); EJE.set(0, 0, this.tino.dir); this.brazos.forEach((h, i) => { GIRO.setFromAxisAngle(EJE, i < 2 ? b + w : m); h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); h.updateMatrixWorld(true); });
+    const G = this.defensa, B = this.miembro; if (LD && ['aviso', 'anuncio', 'paso'].includes(LD.estado)) this.alto = LD.golpe; else if (!this.tb) this.alto = null;
+    const va = L?.bloqueando || (this.tb > 0 && L?.estado === 'guardia'); G.w += ((va ? 1 : 0) - G.w) * (1 - Math.exp(-dt * (va ? 26 : 13))); G.hubo -= dt; if (G.sigue && !this.tb) { G.sigue = false; G.n++; } G.ta += dt; G.toque.multiplyScalar(Math.exp(-dt * 8)); const atras = G.atras * G.ta / .07 * Math.exp(1 - G.ta / .07); /* primero chocan, luego cede */ if (G.w < .01) return;
+    const lista = PARADAS[this.alto] || GUARDIA, s = lista[G.n % lista.length], e = G.ya ? 1 : 1 - Math.exp(-dt * 20), dir = this.tino.dir; G.ya = false; G.p.lerp(PQ[0].set(...s.p), e); G.d.lerp(PQ[0].set(...s.d).normalize(), e); G.m = T.MathUtils.lerp(G.m || 0, s.m || 0, e);
+    const mundo = (v, o) => o.set(v.x * dir, v.y, v.z * dir), [, , mano] = B.der, t = mundo(G.p, new T.Vector3()).multiplyScalar(B.largo).add(this.lugar(this.lomo[2])), h = mano.getWorldPosition(new T.Vector3()), qm = mano.getWorldQuaternion(new T.Quaternion()), hoja = this.arma.localToWorld(new T.Vector3(...this.f.punta)).sub(this.arma.localToWorld(new T.Vector3(...this.f.base))).normalize();
+    t.add(G.toque); t.x -= dir * atras * .25; t.y -= atras * .1; const giro = new T.Quaternion().setFromUnitVectors(hoja, mundo(G.d, new T.Vector3()).normalize()).multiply(qm); qm.slerp(giro, G.w); h.lerp(t, G.w);
+    this.guarda([...B.der, ...B.izq]); alcanza(B.der, h, PQ[0].set(-dir * .25, -1, dir * .55), qm, B.natural.der); if (!B.dos) return;
+    const z = MM.multiplyMatrices(mano.matrixWorld, B.zurda), p = new T.Vector3(), q = new T.Quaternion(); z.decompose(p, q, new T.Vector3()); if (G.m) p.addScaledVector(mundo(G.d, PQ[1]).normalize(), G.m); // con la hoja cruzada aguanta el golpe por los dos extremos
+    const p0 = this.lugar(B.izq[2]), q0 = B.izq[2].getWorldQuaternion(new T.Quaternion()); alcanza(B.izq, p0.lerp(p, G.w), PQ[0].set(-dir * .25, -1, -dir * .55), q0.slerp(q, G.w), B.natural.izq);
   }
-  // aguanta la guardia en un trozo del clip y vuelve a él tras encajar: entero en bucle, subía y bajaba 20 cm dos veces por segundo
-  firme([a, b]) { const t = this.nom === this.f.bloqueo ? this.act.time : a; return this.vaiven = t > b + .02 ? -.9 : t >= b ? -.12 : t <= a ? .12 : this.vaiven > 0 ? .12 : -.12; }
+  // al parar, los brazos llevan la hoja hasta la del que golpea; devuelve lo que ha faltado
+  encuentra([a, b]) { let d; for (let n = 0; n < 4; n++) { const [v, w] = this.v, r = cruce(v, w, a, b); d = r[2]; if (d < .02) break; this.defensa.toque.add(PQ[0].copy(a).lerp(b, r[1]).sub(PQ[1].copy(v).lerp(w, r[0]))).clampLength(0, .6); this.paso(0); } return d; }
+  // sin brazo: suelta el arma, cae de rodillas gritando y se agarra el muñón; se queda así hasta que alguien le deja caer
+  agoniza() { const c = this.f.erguido; this.toca(c[0], { t: c[1], vel: .35, fade: .12 }); this.arma.updateWorldMatrix(true, false); const p = new T.Vector3(), q = new T.Quaternion(); this.arma.matrixWorld.decompose(p, q, new T.Vector3()); this.agonia = { t: 0, p, q, suelta: false }; }
+  tira() { // el arma cae plana al suelo y ahí se queda, aunque siga colgando de la mano
+    const { t, p, q } = this.agonia, u = Math.min(1, Math.max(0, t - .12) / .5), dir = this.tino.dir, base = new T.Vector3(...this.f.base), eje = new T.Vector3(...this.f.punta).sub(base).normalize(), plano = new T.Quaternion().setFromUnitVectors(eje.applyQuaternion(q), PQ[0].set(dir * .5, 0, dir).normalize()).multiply(q), y = p.y + (.07 - p.y) * u * u;
+    MM.compose(PQ[1].set(p.x + dir * .1 * u, y, p.z + dir * .25 * u), q.clone().slerp(plano, u), PQ[2].setFromMatrixScale(this.arma.matrixWorld)); MM.premultiply(this.arma.parent.matrixWorld.clone().invert()); MM.decompose(this.arma.position, this.arma.quaternion, PQ[2]); this.arma.updateMatrixWorld(true);
+  }
+  dobla(hs, ang) { EJE.set(0, 0, -this.tino.dir); GIRO.setFromAxisAngle(EJE, ang / hs.length); for (const h of hs) { h.parent.getWorldQuaternion(PADRE); h.quaternion.premultiply(PADRE).premultiply(GIRO).premultiply(PADRE.invert()); h.updateMatrixWorld(true); } } // hacia delante, positivo
+  sufre(dt) {
+    const A = this.agonia, B = this.miembro, dir = this.tino.dir, s = T.MathUtils.smoothstep, t = A.t += dt, k = s(t, .2, .8) ** 1.4, hu = n => Object.values(this.hueso).find(b => b.name.endsWith(n)), H = this.piernas ??= { cad: hu('Hips'), p: ['Left', 'Right'].map(l => ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map(n => hu(l + n))), cuello: [hu('Neck'), this.cab] };
+    this.guarda([H.cad, ...H.p.flatMap(p => p.slice(0, 3)), ...this.lomo, ...H.cuello, ...B.izq, ...B.der]); const muslo = this.lugar(H.p[0][0]).distanceTo(this.lugar(H.p[0][1])), c = this.lugar(H.cad), baja = this.lugar(H.p[0][0]).y - muslo * .97 - .075 * this.f.escala; c.y -= baja * k; H.cad.position.copy(H.cad.parent.worldToLocal(c)); H.cad.updateMatrixWorld(true);
+    H.p.forEach(([a, b, d, e], i) => { const z = (i ? 1 : -1) * dir * .2; mira(a, b, PQ[0].set(dir * .2, -1, z), k); mira(b, d, PQ[0].set(-dir, -.06, z * .2), k); mira(d, e, PQ[0].set(-dir, -.45, 0), k); });
+    const grito = s(t, .75, 1.1) * (1 - s(t, 2.4, 3.1)), tiembla = Math.sin(t * 31) * .012 + Math.sin(t * 47) * .008; this.dobla(this.lomo, k * (.5 - .62 * grito) + tiembla * k); this.dobla(H.cuello, k * (.25 - .8 * grito) + tiembla * 2 * k);
+    mira(B.izq[0], B.izq[1], PQ[0].set(dir * .45, -.85, -dir * .3), k); this.g.updateMatrixWorld(true); const h = this.lugar(B.der[2]), w = this.heridas[0]?.g.getWorldPosition(new T.Vector3()); if (w) alcanza(B.der, h.lerp(w.addScaledVector(PQ[1].set(dir, .1, dir * .4), .05), s(t, .15, .65)), PQ[0].set(dir * .2, -1, dir * .5)); this.tira();
+  }
+  carcajada(dt) { const t = this.rie += dt, k = Math.min(1, t * 3), ja = Math.abs(Math.sin(t * 13)) * (.6 + .4 * Math.sin(t * 2.1)); this.guarda([...this.lomo, this.cab]); this.dobla(this.lomo, k * (-.07 + .07 * ja)); this.dobla([this.cab], k * (-.26 + .16 * ja)); }
+  guarda(hs) { this.previa = (this.previa || []).concat(hs.map(h => [h, h.quaternion.clone(), h.position.clone()])); } // lo que se mueve a mano se devuelve antes del siguiente cuadro: el mezclador no reescribe lo que no cambia
+  devuelve() { if (this.previa) for (const [h, q, p] of this.previa.reverse()) { h.quaternion.copy(q); h.position.copy(p); } this.previa = null; }
   recula(h) { this.empV += h * 6; } // muelle del cuerpo: h>0 encaja hacia atrás, h<0 mete el hombro
   // el golpe que no cuenta no entra: el atacante cede lo justo para que la hoja resbale por fuera
   aparta(dir, D, plano) { let caps = D.cuerpo.mueve(); if (plano) caps = caps.map(c => ({ ...c, p: c.p.clone().setZ(0), q: c.q.clone().setZ(0) })); /* plano: cuenta lo que se ve de lado, no solo el contacto real */ if ((D.x - this.x) * dir < 0) return; for (let n = 0; n < 6 && this.cede < .7; n++) { const m = clava(plano ? this.v.map(v => v.clone().setZ(0)) : this.v, caps); if (m.hondo < .01) break; const s = Math.min(.7 - this.cede, m.hondo * 1.3 + .01); this.cede += s; this.g.position.x -= dir * s; for (const v of this.v) v.x -= dir * s; } this.g.updateMatrixWorld(true); }
@@ -145,28 +175,28 @@ export class Actor {
   filoLargo() { const [a, b] = this.v; return [a.clone().lerp(b, -.25), b.clone()]; } // del pomo a la punta
   desploma(dir, dt) {
     const p = this.puntos(), vel = this.previo ? p.map((q, i) => q.clone().sub(this.previo[i]).divideScalar(dt).clampLength(0, 3)) : null, torso = this.trozos.some(t => t.vivo);
-    this.muneco = new Muneco(p, { vel, esc: this.f.escala, arma: torso ? null : this.filoLargo(), vivos: torso ? BAJOS : PUNTOS.map((_, i) => i).filter(i => !(this.sin || []).includes(i)) }); this.muneco.empuja(dir, this.golpeY, torso ? .5 : this.fuerza); this.muneco.viste(Object.values(this.hueso).map(b => [b, b])); this.rival = dir;
+    this.muneco = new Muneco(p, { vel, esc: this.f.escala, arma: torso || this.agonia ? null : this.filoLargo(), vivos: torso ? BAJOS : PUNTOS.map((_, i) => i).filter(i => !(this.sin || []).includes(i)) }); this.agonia ? this.muneco.empuja(-dir, 1.1 * this.f.escala, 1.6) : this.muneco.empuja(dir, this.golpeY, torso ? .5 : this.fuerza); /* de rodillas se va de bruces */ this.muneco.viste(Object.values(this.hueso).filter(b => !this.agonia || b !== this.arma).map(b => [b, b])); this.rival = dir;
   }
   paso(dt, L, D, LD) {
-    if (this.muneco) { this.muneco.paso(dt, D?.cuerpo.mueve()); this.muneco.posa(); this.g.updateMatrixWorld(true); this.x = this.muneco.p[0].x; if (L) L.x = this.x; if (!this.trozos.some(t => t.vivo)) this.v.forEach((v, i) => v.copy(this.muneco.arma[0]).lerp(this.muneco.arma[1], i ? 1 : .2)); for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt); return; }
+    if (this.muneco) { this.muneco.paso(dt, D?.cuerpo.mueve()); this.muneco.posa(); this.g.updateMatrixWorld(true); if (this.agonia) this.tira(); this.x = this.muneco.p[0].x; if (L) L.x = this.x; if (this.muneco.arma) this.v.forEach((v, i) => v.copy(this.muneco.arma[0]).lerp(this.muneco.arma[1], i ? 1 : .2)); for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt); return; }
     const f = this.f; if (this.vuelta !== null) this.vuelta += dt / this.dura;
     if (L?.estado === 'abierto' && f.erguido && LD?.golpe === 'giro' && LD.estado === 'anuncio') this.yergue(.25); // el giro va al cuello: que no le pille doblado
     if (L?.estado === 'vencido' || L?.estado === 'abierto') { const [, a, b] = this.nom === f.erguido?.[0] ? f.erguido : f.vencido; if (this.act.time >= b) this.act.timeScale = -.22; else if (this.act.time <= a && this.act.timeScale < 0) this.act.timeScale = .22; } // se tambalea sin caer
     if (this.frena && (this.frena[0] -= dt) <= 0) { this.act.timeScale = this.frena[1]; this.frena = null; }
     if (L) {
       this.tb = Math.max(0, (this.tb || 0) - dt);
-      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) { if (this.nom !== f.bloqueo) this.recula(-.3); this.toca(f.bloqueo, { t: f.firme?.[0], loop: true, fade: .06, vel: f.firme ? this.firme(f.firme) : 1 }); } else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
+      if (L.estado === 'guardia' && !this.tb) { if (L.bloqueando) { if (this.nom !== f.bloqueo) this.recula(-.3); this.toca(f.bloqueo, { loop: true, fade: .1 }); } else if (L.agachado) this.toca(f.agacha, { loop: true, fade: .12 }); else if (Math.abs(L.anda) > .1) this.toca(f.anda, { loop: true, vel: L.anda * L.dir * f.pisa, fade: .14 }); else this.toca(f.idle, { loop: true, fade: .2 }); }
       this.x += (L.x - this.x) * (1 - Math.exp(-dt * (L.estado === 'golpeado' ? 14 : 30))); const d = L.estado === 'rodar' ? L.dirRodar : L.dir, meta = d * (Math.PI / 2 - (L.muerto ? 0 : .2)); this.giro = this.giro === null ? meta : this.giro + (meta - this.giro) * (1 - Math.exp(-dt * 13));
     }
     this.empV += (-220 * this.emp - 16 * this.empV) * dt; this.emp += this.empV * dt; this.cede *= Math.exp(-dt * 5); if (L) this.tino.dir = L.dir; this.g.position.z = L?.estado === 'rodar' ? .85 * Math.sin(Math.PI * Math.min(1, L.t / RODAR.total)) : 0; // la voltereta pasa por delante, no por dentro
     const T0 = this.tino, G = L && D && GOLPES[L.golpe]; if (G && L.estado === 'anuncio') { const lejos = Math.abs(LD.x - L.x), va = lejos <= ALCANCE[1] && LD.estado !== 'rodar' && Math.sign(LD.x - L.x) === L.dir; if (va) { this.apunta(L.golpe, L.dir, blanco(L.golpe, D, LD), lejos); T0.w = Math.max(T0.w, T.MathUtils.smoothstep(L.t / G.anuncio, .25, 1)); } }
     else if (this.barre > 0) { this.barre -= dt; T0.k[0] += dt * 4; } // tras el desvío la hoja aparta la del rival
     else if (!(L && L.estado === 'paso')) T0.w *= Math.exp(-dt * (L?.estado === 'recup' ? 7 : 12));
-    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); if (this.quietos) { this.brazos.forEach((h, i) => h.quaternion.copy(this.quietos[i])); this.quietos = null; } this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce(); this.cubre(dt, L, LD);
+    this.g.position.x = this.x; this.g.rotation.y = (this.giro ?? 0) + this.pirueta(); this.g.position.y = this.vuelta === null ? 0 : .16 * Math.sin(Math.PI * Math.min(1, this.vuelta)); this.endereza(); this.devuelve(); this.mix.update(dt); this.g.updateMatrixWorld(true); this.tuerce(); this.cubre(dt, L, LD); if (this.agonia) this.sufre(dt); if (this.rie >= 0) this.carcajada(dt);
     this.arma.localToWorld(this.v[0].set(...f.base)); this.arma.localToWorld(this.v[1].set(...f.punta));
     for (const m of this.brillan) m.emissiveIntensity = 2.6 * this.brasa; this.uBrasa.value = this.brasa;
     for (const t of this.trozos) t.paso(dt, D); this.capa?.paso(dt);
-    if (L?.muerto && dt > 0) { this.espera -= dt; if (this.espera <= 0) this.desploma(-L.dir, dt); else this.previo = this.puntos(); }
+    if (L?.muerto && dt > 0 && (!this.agonia || this.agonia.suelta)) { this.espera -= dt; if (this.espera <= 0) this.desploma(-L.dir, dt); else this.previo = this.puntos(); }
   }
   lugar(h, o = new T.Vector3()) { return h.getWorldPosition(o); }
   // separa una zona por el plano que barre la hoja: cada punto guarda su distancia a él, el cuerpo pinta un lado y el trozo el otro
@@ -210,5 +240,5 @@ export class Actor {
   }
   // maza: la cabeza no sale volando, desaparece en trozos
   revienta(dir) { const p = this.corta('cabeza', dir), { g } = this.trozos.pop(); suelta(g); return p; }
-  entero() { this.para = [0, 0]; this.emp = this.empV = this.cede = 0; this.capa?.ata(); if (this.muneco) { for (const b of Object.values(this.hueso)) b.matrixWorldAutoUpdate = true; this.g.updateMatrixWorld(true); } this.muneco = this.previo = this.sin = null; for (const o of this.mallas) o.material = o.userData.limpio; for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) suelta(g); this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = this.barre = 0; this.brasa = 1; }
+  entero() { this.devuelve(); Object.assign(this.defensa, { w: 0, hubo: 0, atras: 0, racha: 0 }); this.agonia = null; this.rie = -1; this.arma.position.copy(this.agarre[0]); this.arma.quaternion.copy(this.agarre[1]); this.emp = this.empV = this.cede = 0; this.capa?.ata(); if (this.muneco) { for (const b of Object.values(this.hueso)) b.matrixWorldAutoUpdate = true; this.g.updateMatrixWorld(true); } this.muneco = this.previo = this.sin = null; for (const o of this.mallas) o.material = o.userData.limpio; for (const g of [...this.trozos.map(t => t.g), ...this.heridas.map(h => h.g)]) suelta(g); this.trozos = []; this.heridas = []; this.uTajo.value.forEach(v => v.set(0, 0, 0, 0)); this.tino.w = 0; this.uSangre.value *= .5; this.uFilo.value *= .7; this.vuelta = null; this.g.position.y = 0; this.frena = null; this.tb = this.barre = 0; this.brasa = 1; }
 }

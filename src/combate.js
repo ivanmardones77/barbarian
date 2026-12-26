@@ -14,7 +14,7 @@ export const CHOCAN = .07; // si al rival le falta menos que esto para pegar, lo
 export const DESVIO = .18, ABIERTO = .9, CONTRA = 3; // bloquear justo antes del golpe lo desvía: el que pegaba queda abierto y el contraataque quita CONTRA
 const SACIA = .9, FRENTE = 1.46; // machacar el bloqueo no desvía (ni a ritmo ciego: .45 dejaba ganar pulsando cada 0,46 s); tras el desvío quedan a tiro, pero hay que dar un paso para llegar al cuello
 const JUNTOS = .8, ANDAR = 2.1, ATURDIDO = .3, ROTO = .45, MEMORIA = .15, CANSA = .6; // CANSA: respiro obligado entre dos volteretas (encadenadas eran invulnerabilidad perpetua)
-export const REMATE = 4.5, CORTES = { alto: 'cabeza', giro: 'cabeza', medio: 'torso', bajo: 'pierna' };
+export const REMATE = 4.5, CORTES = { alto: 'brazo', giro: 'cabeza', medio: 'torso', bajo: 'pierna' };
 const limita = (v, a, b) => Math.max(a, Math.min(b, v));
 export const quieto = () => ({ mover: 0, bloqueo: false, agachar: false, pulso: null });
 

@@ -1,0 +1,5 @@
+import assert from 'node:assert'; import * as T from '../vendor/three.module.min.js'; import { alcanza, codo } from './miembros.js';
+const raiz = new T.Object3D(), h = new T.Object3D(), c = new T.Object3D(), m = new T.Object3D(); raiz.add(h); h.add(c); c.add(m); raiz.rotation.set(.4, 1, -.3); raiz.scale.setScalar(.9); h.position.set(.2, 1.4, 0); c.position.set(0, .3, 0); m.position.set(0, .28, 0);
+const p = new T.Vector3(), q = new T.Quaternion(), n = new T.Quaternion();
+for (let i = 0; i < 200; i++) { raiz.updateMatrixWorld(true); const a = h.getWorldPosition(new T.Vector3()), t = a.clone().add(new T.Vector3().randomDirection().multiplyScalar(.1 + Math.random() * .4)), g = new T.Quaternion().random(); alcanza([h, c, m], t, new T.Vector3(.1, -1, .2), g, n); assert(m.getWorldPosition(p).distanceTo(t) < 1e-3, 'la mano llega'); assert(Math.abs(m.getWorldQuaternion(q).dot(g)) > .9999, 'la mano queda girada como se pide'); }
+const lejos = codo(new T.Vector3(), new T.Vector3(5, 0, 0), .3, .3, new T.Vector3(0, -1, 0)); assert(Number.isFinite(lejos.x) && lejos.y < 0); console.log('miembros OK');

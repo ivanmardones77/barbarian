@@ -26,6 +26,15 @@ export const SECUENCIAS = {
     P('salon', 1.9, [.3, .8], 'cuerpo', [14, -2], [-.3, .1], [2.7, 3.3], 40, 26),
   ],
   // un duelo: siluetas contra el volcán, la cara, y la cabeza por la capucha y desde lo alto: de frente la tapa el chorro y la cara manchada parece una máscara
+  // el brazo cortado: cae de rodillas gritando, se tapa el muñón, y el Bárbaro se ríe de él
+  brazo: [
+    P('tajo', .9, [.05, .25], 'cuello', [-40, -28], [.05, .1], [1.5, 1.35]),
+    P('vuela', .9, [.45, .7], 'cabeza', [-30, -8], [-.3, -.2], [2.3, 2.1], 34, 16),
+    P('rodillas', 1.6, [.35, .9], 'cuerpo', [-30, -16], [-.35, -.3], [2.4, 2.2], 38, 24),
+    P('grito', 2.2, [.8, .8], 'cara', [-46, -26], [.1, 0], [1.4, 1.15], 34, 18),
+    P('risa', 2.4, [1, 1], 'heroe', [64, 50], [-.3, -.25], [1.6, 1.35], 36, 26),
+    P('final', 1.8, [.9, .9], 'dos', [-14, 6], [-.2, .05], [3.6, 3.5], 40, 26),
+  ],
   duelista: [
     P('filo', .8, [.03, .05], 'cuello', [24, 18], [-.25, -.25], [2, 1.9], 34, 10),
     P('filo', 1, [.05, .08], 'cuello', [-52, -42], [-.08, 0], [1.3, 1.15]),
