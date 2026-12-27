@@ -86,7 +86,7 @@
     if (b.raso) dano = Math.max(dano, b.vida); // la oleada cae siempre de un golpe
     b.vida -= dano; b.intocable = mio ? .12 : 1.1;
     const lado = Math.sign(b.x - a.x) || a.mira;
-    J.sucesos.push({ q: 'golpe', de: a.tipo, a: b.tipo, x: b.x, y: b.y - 270 * E, lado, dano, critico, mata: b.vida <= 0 });
+    J.sucesos.push({ q: 'golpe', p: b, por: a, de: a.tipo, a: b.tipo, x: b.x, y: b.y - 270 * E, lado, dano, critico, mata: b.vida <= 0 });
     const lanzado = J.modos.reto && mio && (b.anim === 'golpe' || b.anim === 'bajo') && !acabada(J, b); // en pleno ataque, un golpe flojo no lo corta
     if (b.vida <= 0) { b.vx = lado * 160 * empuja; empieza(b, 'muere'); if (mio) { J.bajas++; suelta(J, b); } }
     else if (fuerte || !manda(fic(b)) && !lanzado) { b.vx = lado * 260 * empuja; empieza(b, 'herido'); } // los jefes solo se tambalean con los golpes fuertes
@@ -139,7 +139,7 @@
   }
   function mio(J, t, dt) { // un hechizo del jugador, volando
     const v = t.accion.velocidad; t.t += dt; t.x += t.mira * v * dt; rompe(J, t.x - 50, t.x + 50, t.suelo);
-    for (const m of J.malos) if (m.vida > 0 && !t.dados.has(m) && Math.abs(m.x - t.x) < 50 + fic(m).cuerpo && Math.abs(m.y - t.suelo) < 210) { t.dados.add(m); hiere(J, { x: t.x - t.mira * 100, mira: t.mira, tipo: t.de.tipo }, m, t.dano); if (!t.accion.atraviesa) return false; }
+    for (const m of J.malos) if (m.vida > 0 && !t.dados.has(m) && Math.abs(m.x - t.x) < 50 + fic(m).cuerpo && Math.abs(m.y - t.suelo) < 210) { t.dados.add(m); hiere(J, { x: t.x - t.mira * 100, mira: t.mira, tipo: t.de.tipo, accion: t.accion }, m, t.dano); if (!t.accion.atraviesa) return false; }
     return t.t * v < 1500 && !(tramo(t.x) && piso(t.x) < t.y);
   }
 
@@ -254,5 +254,5 @@
     if (!m.fijo) { const s = piso(m.x) - m.y; m.y += Math.sign(s) * Math.min(Math.abs(s), 800 * dt); } // cuestas y escalones: trepan
   }
 
-  raiz.REGLAS = { MANA, piso, tramo, E, SUELO, LAVA, NIVEL, FICHAS, NOMBRES, JUGADORES, reparto, nuevo, paso, cuadro, dura };
+  raiz.REGLAS = { MANA, piso, tramo, E, SUELO, LAVA, NIVEL, FICHAS, NOMBRES, JUGADORES, reparto, nuevo, paso, cuadro, dura, amago };
 })(typeof window === 'undefined' ? globalThis : window);

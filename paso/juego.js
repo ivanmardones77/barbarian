@@ -87,12 +87,9 @@ function adorno([x, n], c, t) {
 const ascuas = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 30 + Math.random() * 90, f: Math.random() * 6, r: 1 + Math.random() * 2.4 }));
 
 // ---------- sonido ----------
-let ac = null, sonando = true; const SON = {};
-function suena(n, v = 1, tono = 1) {
-  if (!ac || !sonando) return; const s = n.length > 1 && Array.isArray(n) ? n[Math.random() * n.length | 0] : n;
-  const a = (SON[s] ||= new Audio(`arte/son/${s}.mp3`)).cloneNode(); a.volume = Math.min(1, v); a.playbackRate = tono * (.95 + Math.random() * .1); a.play().catch(() => {});
-}
-let ambiente = null;
+const calla = () => SONIDO.duerme(document.hidden || !!J && (pausa || DE_PIE.matches));
+document.addEventListener('visibilitychange', calla); for (const q of ['pointerdown', 'keydown']) addEventListener(q, () => SONIDO.inicia()); // el navegador solo deja sonar tras un toque
+lista.then(() => { document.head.append(Object.assign(document.createElement('script'), { src: 'arte/sonidos.js?' + V })); }, () => {}); // después de lo que hace falta para empezar
 
 // ---------- mandos ----------
 const M = { izq: 0, der: 0, abajo: 0, bloqueo: 0 }, P = {}, TECLA = { KeyA: 'izq', ArrowLeft: 'izq', KeyD: 'der', ArrowRight: 'der', Space: 'salto', ArrowUp: 'salto', KeyW: 'salto', KeyS: 'abajo', ArrowDown: 'abajo', KeyJ: 'tajo', KeyL: 'bloqueo', KeyK: 'reto' };
@@ -102,14 +99,14 @@ else if (ACCIONES.length) $('texto').append(document.createElement('br'), ACCION
 if (MODOS.botin) $('texto').append(document.createElement('br'), 'El maná solo lo sueltan los jefes: guarda los hechizos.');
 const aprieta = (k, si) => { if (k in M) M[k] = si ? 1 : 0; else if (si) P[k] = true; document.querySelector(`[data-k=${k}]`)?.classList.toggle('dado', !!si); };
 addEventListener('keydown', e => {
-  if (e.code === 'KeyP' && !e.repeat && J) { pausa = !pausa; return; }
+  if (e.code === 'KeyP' && !e.repeat && J) { pausa = !pausa; calla(); return; }
   const k = TECLA[e.code]; if (!k || !$('cartel').hidden) return; e.preventDefault(); if (!e.repeat) aprieta(k, true);
 });
 addEventListener('keyup', e => { const k = TECLA[e.code]; if (k) aprieta(k, false); });
 const suelta = () => { for (const k in M) aprieta(k, false); };
 addEventListener('blur', suelta);
 const DE_PIE = matchMedia('(pointer: coarse) and (orientation: portrait)'); // en vertical no se juega: la partida espera a que se gire el móvil
-DE_PIE.onchange = () => { suelta(); if (ambiente) DE_PIE.matches ? ambiente.pause() : ambiente.play().catch(() => {}); };
+DE_PIE.onchange = () => { suelta(); calla(); };
 if (document.fullscreenEnabled && screen.orientation?.lock) { // Android lo gira solo, aunque tenga el giro bloqueado; el iPhone no deja
   $('girar').hidden = false; $('girar').onclick = () => document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => { $('girar').hidden = true; });
 }
@@ -123,7 +120,6 @@ if (JUGADORES.length > 1) for (const q of JUGADORES) { // solo hay que elegir si
   b.onclick = () => { quien = localStorage.pasoQuien = q; for (const o of $('quien').children) o.setAttribute('aria-pressed', o === b); };
 }
 $('jugar').onclick = () => {
-  if (!ac) { ac = true; ambiente = new Audio('arte/son/puente1.mp3'); ambiente.loop = true; ambiente.volume = .35; ambiente.play().catch(() => {}); }
   J = nuevo(HOJAS, Math.random, quien); cosas = []; cam = 0; pausa = false; $('cartel').hidden = true; $('mandos').hidden = false; $('jugar').blur();
 };
 function cartel(t, x) { $('titulo').textContent = t; $('texto').textContent = x; $('jugar').textContent = 'Otra vez'; $('cartel').hidden = false; $('jugar').focus(); }
@@ -133,29 +129,21 @@ const COLOR = { vida: '#ff6a55', mana: '#76b6ff' };
 function brasas(x, y, n, v) { for (let i = 0; i < n; i++) cosas.push({ chispa: 1, x, y, vx: (Math.random() - .5) * 2 * v, vy: -200 - Math.random() * 600, t: 0, vida: .4 + Math.random() * .5 }); }
 function salpica(x, y, lado, celda, tam, vida, giro = 0) { cosas.push({ x, y, lado, celda, tam, vida, t: 0, giro }); }
 function atiende(s) {
-  if (s.q === 'tajo') s.p.accion ? suena(['jadeo1', 'jadeo2'], .7, 1.1) : suena(['tajo1', 'tajo2'], .7, 1.1);
-  if (s.q === 'conjura') suena('fuego1', .6, 1.4);
-  if (s.q === 'sinmana') { suena('paso2', .5, .6); vacio = .5; }
-  if (s.q === 'furia') { suena('ruge1', 1, .85); tiembla = 10; }
-  if (s.q === 'zona') { suena('bombo1', 1, .9); suena('fuego1', 1, .8); tiembla = 20; cosas.push({ zona: s.alcance, x: s.x, y: s.y, t: 0, vida: .7 }); brasas(s.x, s.y, 40, 900); }
-  if (s.q === 'rompe') { suena('hacha1', .8); suena('fuego1', .5, 1.3); brasas(s.x, s.y, 24, 500); }
-  if (s.q === 'coge') { s.que === 'vida' ? suena('jadeo2', .6, .9) : suena('acero3', .35, 1.7); cosas.push({ num: '+' + s.cuanto * 10, col: COLOR[s.que], tam: 46, x: s.x, y: s.y - 160, t: 0, vida: 1 }); }
-  if (s.q === 'amaga') suena(['grune1', 'grune2'], .4, FICHAS[s.p.tipo].jefe || FICHAS[s.p.tipo].capitan ? .75 : 1);
-  if (s.q === 'cierra') { suena('ruge1', .8, .75); cosas.push({ num: `Vence a ${NOMBRES[s.p.tipo]} para pasar`, col: '#ffb36a', tam: 54, x: s.x - 120, y: s.y - 260, t: 0, vida: 1.8 }); }
-  if (s.q === 'reto') s.p.anim === 'guardia' ? suena('acero2', .5, .7) : suena('ruge1', s.p.anim === 'rabia' ? 1 : .7);
-  if (s.q === 'salto') suena(['jadeo1', 'jadeo2'], .5);
-  if (s.q === 'cae') suena('paso2', .7, .8);
-  if (s.q === 'lava') { suena('quejaB2', .8); suena('fuego1', .8); tiembla = 14; for (let i = 0; i < 26; i++) cosas.push({ chispa: 1, x: s.x, y: 1000, vx: (Math.random() - .5) * 500, vy: -300 - Math.random() * 700, t: 0, vida: 1 }); }
-  if (s.q === 'lanza') suena('fuego1', .7, s.p.q === 'golpe' ? 1.7 : 1.2);
+  SONIDO.suceso(s);
+  if (s.q === 'sinmana') vacio = .5;
+  if (s.q === 'furia') tiembla = 10;
+  if (s.q === 'zona') { tiembla = 20; cosas.push({ zona: s.alcance, x: s.x, y: s.y, t: 0, vida: .7 }); brasas(s.x, s.y, 40, 900); }
+  if (s.q === 'rompe') brasas(s.x, s.y, 24, 500);
+  if (s.q === 'coge') cosas.push({ num: '+' + s.cuanto * 10, col: COLOR[s.que], tam: 46, x: s.x, y: s.y - 160, t: 0, vida: 1 });
+  if (s.q === 'cierra') cosas.push({ num: `Vence a ${NOMBRES[s.p.tipo]} para pasar`, col: '#ffb36a', tam: 54, x: s.x - 120, y: s.y - 260, t: 0, vida: 1.8 });
+  if (s.q === 'lava') { tiembla = 14; for (let i = 0; i < 26; i++) cosas.push({ chispa: 1, x: s.x, y: 1000, vx: (Math.random() - .5) * 500, vy: -300 - Math.random() * 700, t: 0, vida: 1 }); }
   if (s.q === 'choca') {
-    para = .09; tiembla = 9; suena(['acero1', 'acero2', 'acero3'], .8);
+    para = .09; tiembla = 9;
     for (let i = 0; i < 22; i++) cosas.push({ chispa: 1, x: s.x, y: s.y, vx: s.lado * (Math.random() - .25) * 900, vy: -Math.random() * 620, t: 0, vida: .3 + Math.random() * .4 });
   }
   if (s.q === 'golpe') {
     if (MODOS.golpes) cosas.push({ num: Math.round(s.dano * 10) + (s.critico ? '!' : ''), col: JUGADORES.includes(s.a) ? '#ff5a45' : s.critico ? '#ffd23e' : '#fff3dc', tam: s.critico ? 82 : 50, x: s.x + (Math.random() - .5) * 60, y: s.y - 150, t: 0, vida: s.critico ? 1.1 : .8 });
     para = s.mata ? .13 : .07; tiembla = s.mata ? 14 : 8;
-    suena(['carne1', 'carne2', 'carne3'], .9); if (s.mata) suena('hueso1', .8);
-    suena(JUGADORES.includes(s.a) ? (s.mata ? 'muereB1' : ['quejaB1', 'quejaB2']) : s.mata ? 'muereO1' : ['quejaO1', 'quejaO2'], .7, FICHAS[s.a].jefe ? .8 : 1);
     salpica(s.x + s.lado * 90, s.y, s.lado, Math.random() * 5 | 0, 330, .34); salpica(s.x, s.y, s.lado, 21 + (Math.random() * 3 | 0), 250, .22);
     if (s.mata) { salpica(s.x + s.lado * 40, s.y - 60, s.lado, 18, 340, .45); }
   }
@@ -252,7 +240,7 @@ function barra(x, y, n, v, max, col) { // el marco es la vara de El descenso: la
 }
 
 // ---------- bucle ----------
-const PASO = 1 / 120; let antes = 0, resto = 0, pie = 0;
+const PASO = 1 / 120; let antes = 0, resto = 0;
 function vuelta(ahora) {
   requestAnimationFrame(vuelta); const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora; if (!J) return;
   if (DE_PIE.matches) return;
@@ -266,9 +254,8 @@ function avanza(dt) {
   resto += dt;
   while (resto >= PASO) {
     resto -= PASO; const antesFase = J.fase; paso(J, PASO, { ...M, ...P }); for (const k in P) delete P[k]; J.sucesos.forEach(atiende);
-    if (['anda', 'corre'].includes(J.yo.anim) && (pie -= PASO) < 0) { pie = dura(HOJAS[quien][J.yo.anim]) / 2; suena(['paso1', 'paso3'], .35); }
-    if (antesFase !== J.fase) { if (J.fase === 'gana') suena('cuerno1', .8); const f = J; setTimeout(() => { if (J === f) J.fase === 'gana' ? cartel('El puente es tuyo', `Has derribado a ${J.bajas} enemigos en ${Math.round(J.fin)} segundos.`) : cartel('Has caído', `${NOMBRES[J.malos.at(-1).tipo]} sigue en pie al final del puente.`); }, 2200); }
+    if (antesFase !== J.fase) { SONIDO.fin(J.fase === 'gana'); const f = J; setTimeout(() => { if (J === f) J.fase === 'gana' ? cartel('El puente es tuyo', `Has derribado a ${J.bajas} enemigos en ${Math.round(J.fin)} segundos.`) : cartel('Has caído', `${NOMBRES[J.malos.at(-1).tipo]} sigue en pie al final del puente.`); }, 2200); }
   }
-  const meta = Math.max(0, Math.min(TOPE, J.yo.x - W * .4 + J.yo.mira * 90)); cam += (meta - cam) * (1 - Math.pow(.02, dt));
+  const meta = Math.max(0, Math.min(TOPE, J.yo.x - W * .4 + J.yo.mira * 90)); cam += (meta - cam) * (1 - Math.pow(.02, dt)); SONIDO.cuadro(J, cam, dt);
 }
 requestAnimationFrame(vuelta);
