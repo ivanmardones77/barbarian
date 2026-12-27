@@ -13,7 +13,7 @@
   // Modos y acciones: jugada.js, que también escribe herramientas/estudio.py. Lo que no esté ahí, el juego no lo hace.
   const { modos: MODOS = {}, acciones: ACCIONES = [] } = raiz.JUGADA || {};
   // Quién hay y dónde está: personajes.js, que escribe herramientas/estudio.py. En la ficha de un rival, `lanza` es que no pega: rayo a la altura del pecho y fuego por el suelo, en píxeles por segundo;
-  // `vista`, a qué distancia te ve; `jefe`, que hay que vencerlo para ganar y solo se tambalea con golpes de dos.
+  // `vista`, a qué distancia te ve; `jefe`, que hay que vencerlo para ganar; `capitan`, jefe de medio camino. Los dos solo se tambalean con golpes de dos y son los únicos que sueltan maná.
   const FICHAS = {}, NOMBRES = {}, JUGADORES = [];
   function reparto(P) {
     for (const o of [FICHAS, NOMBRES]) for (const k in o) delete o[k]; JUGADORES.length = NIVEL.malos.length = 0;
@@ -25,7 +25,7 @@
   const PARECIDO = { cruzado: 'tajo', vertical: 'tajo', contra: 'cruzado', sube: 'vertical', tajoanda: 'tajo', tajocorre: 'tajo', altochoca: 'alto', bajochoca: 'bajo', corre: 'anda', aterriza: 'agacha', reto: 'quieto', rabia: 'reto', guardia: 'reto', reto2: 'reto' };
   for (const q of JUGADORES) if (raiz.HOJAS[q]) for (const a in PARECIDO) raiz.HOJAS[q][a] ??= a.endsWith('choca') ? { ...raiz.HOJAS[q][PARECIDO[a]], f: raiz.HOJAS[q][PARECIDO[a]].f.slice(-1), ms: 420 } : raiz.HOJAS[q][PARECIDO[a]];
   for (const q of JUGADORES) if (raiz.HOJAS[q]) for (const a of ACCIONES) raiz.HOJAS[q][a.anim] ??= raiz.HOJAS[q][a.mientras]; // hasta que llegue su vídeo
-  const MANA = 10, MANA_SOLO = .2, COGE = { vida: 2, mana: 3 }; // el maná vuelve solo muy despacio: lo que cuenta es lo que sueltan
+  const MANA = 10, MANA_SOLO = .2, COGE = { vida: 2, mana: 3 }; // el maná solo vuelve por sí mismo si no hay botín
   const LARGO_TAJO = 420; // hasta dónde llega la espada desde el centro del cuerpo
   const DANO = { tajo: 1, tajoanda: 1, contra: 2, sube: 2, cruzado: 1, vertical: 2, tajocorre: 2 }; // contra y sube salen desde la guardia; sube también en el aire
   const CORRE = 700, AVANZA = { tajoanda: 'anda', tajocorre: 'corre' }, PIES = { anda: ANDA, corre: CORRE }; // tajos que ganan terreno hasta soltar el golpe
@@ -47,11 +47,17 @@
 
   const pj = (tipo, x, y, mira) => ({ tipo, x, y, vx: 0, vy: 0, mira, aire: false, vida: FICHAS[tipo].vida, anim: 'quieto', t: 0, golpeados: null, accion: null, intocable: 0, vendido: 0, pide: 0, espera: .6 });
   function nuevo(hojas, azar = Math.random, quien = JUGADORES[0]) {
-    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj(quien, 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => ({ ...pj(q, x, y || piso(x), -1), fijo: !!y })), sucesos: [], tiros: [], bajas: 0, gestos: 0,
+    const J = { hojas, azar, t: 0, fase: 'juega', yo: pj(quien, 260, SUELO, 1), malos: NIVEL.malos.map(([q, x, y]) => ({ ...pj(q, x, y || piso(x), -1), puesto: x, fijo: !!y })), sucesos: [], tiros: [], bajas: 0, gestos: 0,
       modos: MODOS, acciones: ACCIONES, botin: [], salidas: 0, sale: 2, braseros: MODOS.botin?.braseros ? NIVEL.adornos.filter(a => a[1] === 'brasero').map(([x]) => ({ x, roto: false })) : [] };
+    for (const m of J.malos) if (!manda(FICHAS[m.tipo])) m.vida *= curva(J, m.x, 'aguante');
     Object.assign(J.yo, { mana: MANA * .6, furia: 0, porFuria: 1, quiere: null, queda: 0 });
     return J;
   }
+  const manda = f => f.jefe || f.capitan;
+  // Curva de dificultad (modo `reto`): va de 1, al empezar el puente, a lo que diga el modo, al final
+  const curva = (J, x, k) => J.modos.reto ? 1 + (J.modos.reto[k] - 1) * Math.max(0, Math.min(1, x / NIVEL.largo)) : 1;
+  const AVISO = .45; // por muy deprisa que ataquen, siempre se les ve venir este tiempo
+  const amago = a => a.f.slice(0, a.pega?.[0] || 0).reduce((s, _, i) => s + msDe(a, i), 0);
   const fic = p => p.raso || FICHAS[p.tipo]; // los de las oleadas llevan la suya, más floja
   const hoja = (J, p) => J.hojas[p.tipo][p.anim];
   function pon(p, anim) { if (p.anim !== anim) { p.anim = anim; p.t = 0; p.accion = null; } }
@@ -81,18 +87,20 @@
     b.vida -= dano; b.intocable = mio ? .12 : 1.1;
     const lado = Math.sign(b.x - a.x) || a.mira;
     J.sucesos.push({ q: 'golpe', de: a.tipo, a: b.tipo, x: b.x, y: b.y - 270 * E, lado, dano, critico, mata: b.vida <= 0 });
+    const lanzado = J.modos.reto && mio && (b.anim === 'golpe' || b.anim === 'bajo') && !acabada(J, b); // en pleno ataque, un golpe flojo no lo corta
     if (b.vida <= 0) { b.vx = lado * 160 * empuja; empieza(b, 'muere'); if (mio) { J.bajas++; suelta(J, b); } }
-    else if (!fic(b).jefe || fuerte) { b.vx = lado * 260 * empuja; empieza(b, 'herido'); } // el jefe solo se tambalea con los golpes fuertes
+    else if (fuerte || !manda(fic(b)) && !lanzado) { b.vx = lado * 260 * empuja; empieza(b, 'herido'); } // los jefes solo se tambalean con los golpes fuertes
   }
 
   // ---------- botín ----------
   function cosa(J, q, x, suelo) { J.botin.push({ q, x, y: suelo - 170, vy: -520, suelo, t: 0 }); }
   function suelta(J, m) {
     const B = J.modos.botin; if (!B || fic(m).jefe) return;
+    if (fic(m).capitan) { for (const [i, q] of ['vida', 'mana', 'mana', 'mana', 'vida'].entries()) cosa(J, q, m.x + (i - 2) * 90, m.y); return; }
     const r = J.azar(); if (r < B.vida + B.mana) cosa(J, r < B.vida ? 'vida' : 'mana', m.x, m.y);
   }
   function rompe(J, x0, x1, y) { // braseros entre x0 y x1
-    for (const b of J.braseros) if (!b.roto && b.x > x0 && b.x < x1 && Math.abs(y - piso(b.x)) < 210) { b.roto = true; J.sucesos.push({ q: 'rompe', x: b.x, y: piso(b.x) - 200 }); cosa(J, J.azar() < .4 ? 'vida' : 'mana', b.x, piso(b.x)); }
+    for (const b of J.braseros) if (!b.roto && b.x > x0 && b.x < x1 && Math.abs(y - piso(b.x)) < 210) { b.roto = true; J.sucesos.push({ q: 'rompe', x: b.x, y: piso(b.x) - 200 }); if (J.azar() < .5) cosa(J, 'vida', b.x, piso(b.x)); else if (J.modos.botin.mana) cosa(J, 'mana', b.x, piso(b.x)); }
   }
   function recoge(J, dt) {
     const y = J.yo;
@@ -109,11 +117,12 @@
     const O = J.modos.oleadas, y = J.yo; if (!O || !FICHAS[O.quien]) return;
     J.malos = J.malos.filter(m => !m.raso || Math.abs(m.x - y.x) < 1600 && !(m.vida <= 0 && m.t > 6));
     if (J.fase !== 'juega' || J.t < J.sale || J.salidas >= O.tope + O.total * y.x / NIVEL.largo) return; // salen al avanzar: quedarse quieto no da botín sin fin
-    J.sale = J.t + O.cada * (.6 + .8 * J.azar());
-    if (J.malos.filter(m => m.raso && m.vida > 0).length >= O.tope || J.malos.some(m => fic(m).jefe && m.vida > 0 && Math.abs(m.x - y.x) < 1500)) return;
+    const lejos = Math.min(1, y.x / NIVEL.largo), tope = J.modos.reto ? Math.ceil(O.tope * (.5 + .6 * lejos)) : O.tope; J.sale = J.t + O.cada * (.6 + .8 * J.azar());
+    if (J.malos.filter(m => m.raso && m.vida > 0).length >= Math.min(O.tope, tope) || J.malos.some(m => manda(fic(m)) && m.vida > 0 && Math.abs(m.x - y.x) < (fic(m).jefe ? 1500 : 800))) return;
     const [a, b] = tramo(y.x) || [0, 0], lados = [y.x + 1320, y.x - 1000].filter(x => x > a + 60 && x < b - 60); if (!lados.length) return; // siempre fuera de la pantalla y en su mismo trozo de puente
-    const x = lados[J.azar() * lados.length | 0], f = FICHAS[O.quien];
-    J.malos.unshift({ ...pj(O.quien, x, piso(x), Math.sign(y.x - x)), vida: 1, espera: 0, raso: { ...f, vida: 1, anda: f.anda * O.prisa, vista: 1600, jefe: false } }); J.salidas++;
+    const vistos = J.modos.reto && J.azar() < lejos * .6 ? [...new Set(NIVEL.malos.filter(([q, mx]) => mx < y.x && !manda(FICHAS[q]) && !FICHAS[q].lanza).map(([q]) => q))] : []; // más adelante se apuntan los que ya se han visto
+    const x = lados[J.azar() * lados.length | 0], quien = vistos[J.azar() * vistos.length | 0] || O.quien, f = FICHAS[quien];
+    J.malos.unshift({ ...pj(quien, x, piso(x), Math.sign(y.x - x)), vida: 1, espera: 0, raso: { ...f, vida: 1, anda: f.anda * O.prisa, vista: 1600, jefe: false, capitan: false } }); J.salidas++;
   }
 
   // ---------- acciones del jugador ----------
@@ -143,7 +152,7 @@
   function paso(J, dt, k) { // k: izq, der, abajo, bloqueo mantenidos; salto, tajo, reto y a0..a3 (las acciones) recién pulsados
     J.t += dt; J.sucesos.length = 0;
     const y = J.yo, muerto = y.vida <= 0, pies = { ...PIES, ...FICHAS[y.tipo] };
-    y.t += dt; y.intocable -= dt; y.furia -= dt; y.queda -= dt; y.mana = Math.min(MANA, y.mana + MANA_SOLO * dt);
+    y.t += dt; y.intocable -= dt; y.furia -= dt; y.queda -= dt; y.mana = Math.min(MANA, y.mana + (J.modos.botin ? 0 : MANA_SOLO) * dt);
     if (J.fase !== 'juega') k = {};
     const ocupado = (ataca(y) || [...GESTOS, 'herido', 'muere', 'altochoca', 'bajochoca'].includes(y.anim)) && !acabada(J, y);
     if (!muerto) {
@@ -176,6 +185,8 @@
       }
     } else y.vx *= Math.pow(.02, dt);
     if (!pared(y, Math.sign(y.vx))) y.x = Math.max(80, Math.min(NIVEL.largo, y.x + y.vx * dt));
+    const cierra = J.modos.reto && !muerto && J.malos.find(m => m.vida > 0 && fic(m).capitan && m.puesto > y.x - 900 && m.puesto < y.x + 700); // un jefe de medio camino no se salta corriendo
+    if (cierra && y.x > cierra.puesto + 420) { y.x = cierra.puesto + 420; if (!(J.avisa > J.t)) { J.avisa = J.t + 3; J.sucesos.push({ q: 'cierra', p: cierra, x: y.x, y: y.y }); } }
     if (cae(y, dt)) { J.sucesos.push({ q: 'cae', p: y }); if (y.anim === 'salto') empieza(y, 'aterriza'); }
     if (y.y > LAVA && !muerto) {
       J.sucesos.push({ q: 'lava', x: y.x, y: LAVA }); y.vida -= 3;
@@ -213,14 +224,14 @@
   }
 
   function malo(J, m, dt) {
-    const f = fic(m), y = J.yo, dx = y.x - m.x;
-    m.t += dt; m.intocable -= dt; m.vendido -= dt;
+    const f = fic(m), y = J.yo, dx = y.x - m.x, C = J.modos.reto, pegando = m.anim === 'golpe' || m.anim === 'bajo', prisa = curva(J, m.x, 'ritmo'), embiste = C && !f.lanza ? C.embiste * Math.min(1, .3 + m.x / NIVEL.largo) : 0;
+    m.t += dt * (C && pegando ? Math.min(prisa, amago(hoja(J, m)) / AVISO) : 1); m.intocable -= dt; m.vendido -= dt;
     if (m.vida <= 0) { m.vx *= Math.pow(.02, dt); m.x += m.vx * dt; if (!m.fijo && tramo(m.x)) m.y = piso(m.x); return; }
     if (Math.abs(dx) > 1500) return;
     if (m.anim === 'herido' && !acabada(J, m)) m.vx *= Math.pow(.02, dt);
     else if (m.vendido > 0) { m.vx = 0; pon(m, 'quieto'); }
-    else if ((m.anim === 'golpe' || m.anim === 'bajo') && !acabada(J, m)) {
-      m.vx = 0;
+    else if (pegando && !acabada(J, m)) {
+      m.vx = embiste && Math.abs(dx) > 190 && cuadro(hoja(J, m), m.t) < hoja(J, m).pega[0] ? m.mira * embiste * 1.6 : 0; // se echa encima mientras levanta el arma
       if (f.lanza) {
         if (pega(J, m) && !m.golpeados.size) { m.golpeados.add(m); const t = { q: m.anim, x: m.x + m.mira * 110, y: m.y - (m.anim === 'golpe' ? ALTO_RAYO : 0), suelo: m.y, mira: m.mira, t: 0, de: m }; J.tiros.push(t); J.sucesos.push({ q: 'lanza', p: t }); }
       } else if (pega(J, m) && !m.golpeados.has(y)) {
@@ -231,9 +242,9 @@
         }
       }
     } else {
-      m.mira = Math.sign(dx) || 1; m.espera -= dt;
+      m.mira = Math.sign(dx) || 1; m.espera -= dt * prisa * (C && ataca(y) ? 1.6 : 1); // aprovechan mientras das tajos: machacar el botón se paga
       const mismo = Math.abs(y.y - m.y) < 200 && y.vida > 0;
-      if (Math.abs(dx) < f.alcance && mismo) { m.vx = 0; if (m.espera <= 0) { empieza(m, J.azar() < f.bajo ? 'bajo' : 'golpe'); m.espera = f.espera[0] + J.azar() * (f.espera[1] - f.espera[0]); J.sucesos.push({ q: 'amaga', p: m }); } else pon(m, 'quieto'); }
+      if (Math.abs(dx) < f.alcance + (m.espera <= 0 ? embiste : 0) && mismo) { m.vx = 0; if (m.espera <= 0) { empieza(m, J.azar() < f.bajo ? 'bajo' : 'golpe'); m.espera = f.espera[0] + J.azar() * (f.espera[1] - f.espera[0]); J.sucesos.push({ q: 'amaga', p: m }); } else pon(m, 'quieto'); }
       else if (mismo && m.espera < 1.2 && Math.abs(dx) < (f.vista || 1100)) { m.vx = m.mira * f.anda; pon(m, 'anda'); }
       else { m.vx = 0; pon(m, 'quieto'); }
       for (const o of J.malos) if (o !== m && o.vida > 0 && Math.abs(o.y - m.y) < 100 && (o.x - m.x) * m.mira > 0 && Math.abs(o.x - m.x) < 170 && m.anim === 'anda') { m.vx = 0; pon(m, 'quieto'); } // no se amontonan

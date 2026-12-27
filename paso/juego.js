@@ -99,7 +99,7 @@ const M = { izq: 0, der: 0, abajo: 0, bloqueo: 0 }, P = {}, TECLA = { KeyA: 'izq
 ['KeyU', 'KeyI', 'KeyO', 'KeyH', 'KeyY', 'KeyN'].forEach((t, i) => { const a = ACCIONES[i]; if (!a) return; TECLA[t] = 'a' + i; const b = document.createElement('button'); b.dataset.k = 'a' + i; b.setAttribute('aria-label', a.nombre + (a.mana ? `, ${a.mana} de maná` : '')); b.innerHTML = `<img src="arte/ui/${a.icono}.webp" alt=""><span><small>${t[3]}</small></span>`; if (a.mana) b.append(Object.assign(document.createElement('em'), { textContent: a.mana })); $('acciones').append(b); });
 if (TACTIL) $('texto').innerHTML = 'Cruza el puente y acaba con el Verdugo.<br>Dos toques en una flecha y corres. Tres tajos seguidos, combo.<br>Para el golpe con la guardia a su altura y contesta con un tajo: hace el doble de daño.'; // sin teclas
 else if (ACCIONES.length) $('texto').append(document.createElement('br'), ACCIONES.map((a, i) => 'UIOHYN'[i] + ' ' + a.nombre.toLowerCase()).join(' · ') + '.');
-if (MODOS.botin) $('texto').append(document.createElement('br'), 'Los enemigos y los braseros sueltan vida y maná.');
+if (MODOS.botin) $('texto').append(document.createElement('br'), 'El maná solo lo sueltan los jefes: guarda los hechizos.');
 const aprieta = (k, si) => { if (k in M) M[k] = si ? 1 : 0; else if (si) P[k] = true; document.querySelector(`[data-k=${k}]`)?.classList.toggle('dado', !!si); };
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && !e.repeat && J) { pausa = !pausa; return; }
@@ -140,7 +140,8 @@ function atiende(s) {
   if (s.q === 'zona') { suena('bombo1', 1, .9); suena('fuego1', 1, .8); tiembla = 20; cosas.push({ zona: s.alcance, x: s.x, y: s.y, t: 0, vida: .7 }); brasas(s.x, s.y, 40, 900); }
   if (s.q === 'rompe') { suena('hacha1', .8); suena('fuego1', .5, 1.3); brasas(s.x, s.y, 24, 500); }
   if (s.q === 'coge') { s.que === 'vida' ? suena('jadeo2', .6, .9) : suena('acero3', .35, 1.7); cosas.push({ num: '+' + s.cuanto * 10, col: COLOR[s.que], tam: 46, x: s.x, y: s.y - 160, t: 0, vida: 1 }); }
-  if (s.q === 'amaga') suena(['grune1', 'grune2'], .4, FICHAS[s.p.tipo].jefe ? .75 : 1);
+  if (s.q === 'amaga') suena(['grune1', 'grune2'], .4, FICHAS[s.p.tipo].jefe || FICHAS[s.p.tipo].capitan ? .75 : 1);
+  if (s.q === 'cierra') { suena('ruge1', .8, .75); cosas.push({ num: `Vence a ${NOMBRES[s.p.tipo]} para pasar`, col: '#ffb36a', tam: 54, x: s.x - 120, y: s.y - 260, t: 0, vida: 1.8 }); }
   if (s.q === 'reto') s.p.anim === 'guardia' ? suena('acero2', .5, .7) : suena('ruge1', s.p.anim === 'rabia' ? 1 : .7);
   if (s.q === 'salto') suena(['jadeo1', 'jadeo2'], .5);
   if (s.q === 'cae') suena('paso2', .7, .8);
@@ -240,7 +241,7 @@ function pinta(dt) {
   for (const s of cosas) if (s.num) { const f = s.t / s.vida; g.globalAlpha = Math.min(1, (1 - f) * 2.5); letrero(s.num, s.x - c, s.y - 110 * (1 - (1 - f) ** 3), s.tam * (1 + .5 * Math.max(0, 1 - s.t * 9)), 'center', s.col); } g.globalAlpha = 1;
   barra(60, 54, quien === 'barbaro' ? 'BARBARIAN' : NOMBRES[quien].toUpperCase(), J.yo.vida, FICHAS[quien].vida, '#b3211a');
   if (CON_MANA) { vacio -= dt; barra(60, 106, '', J.yo.mana, MANA, vacio > 0 && (vacio * 12 | 0) % 2 ? '#c9d8ff' : '#2456b8'); ACCIONES.forEach((a, i) => { const b = document.querySelector(`[data-k=a${i}]`), sin = J.yo.mana < a.mana; if (b.classList.contains('sin') !== sin) b.classList.toggle('sin', sin); }); }
-  const jefes = J.malos.filter(m => !m.raso && FICHAS[m.tipo].jefe), jefe = jefes.find(m => m.vida > 0 && m.x - J.yo.x < 1500) || jefes.at(-1); if (jefe && jefe.x - J.yo.x < 1500) barra(W - 60 - 520, 54, NOMBRES[jefe.tipo].toUpperCase(), jefe.vida, FICHAS[jefe.tipo].vida, '#8a4a12');
+  const jefe = J.malos.find(m => !m.raso && m.vida > 0 && (FICHAS[m.tipo].jefe || FICHAS[m.tipo].capitan) && Math.abs(m.x - J.yo.x) < 1500); if (jefe) barra(W - 60 - 520, 54, NOMBRES[jefe.tipo].toUpperCase(), jefe.vida, FICHAS[jefe.tipo].vida, '#8a4a12');
   if (!pausa && faltan()) letrero('Cargando…', W / 2, H / 2, 60, 'center');
   if (pausa) { g.fillStyle = '#0009'; g.fillRect(0, 0, W, H); letrero('Pausa', W / 2, H / 2, 90, 'center'); }
 }
