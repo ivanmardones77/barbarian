@@ -56,15 +56,17 @@ let perdido = false; r.domElement.addEventListener('webglcontextlost', e => {
 const tec = {}, toque = { mover: 0, bloqueo: false, agachar: false }; let pulso = null;
 const GT = { ' ': 'desvio', j: 'alto', k: 'medio', l: 'bajo', n: 'patada', m: 'rodar', u: 'giro' };
 const pide = tipo => { pulso = { tipo, dir: tipo === 'rodar' ? (toque.mover || (tec.d || tec.arrowright ? 1 : 0) - (tec.a || tec.arrowleft ? 1 : 0)) : 0 }; };
-addEventListener('keydown', e => { if (e.target.closest?.('a') || (cl.contains('titulo') && document.documentElement.classList.contains('elige'))) return; /* Intro en un enlace lo abre, no empieza el combate */ const k = e.key.toLowerCase(); if ([' ', 'arrowdown', 'arrowup'].includes(k)) e.preventDefault(); if (e.repeat) return; tec[k] = true; audio.inicia(); if (GT[k]) pide(GT[k]);
+const DE_PIE = matchMedia('(pointer:coarse) and (orientation:portrait)'), dePie = () => DE_PIE.matches && !document.documentElement.classList.contains('elige'); // en vertical no se juega; la pantalla de elegir juego sí se ve
+addEventListener('keydown', e => { if (dePie() || e.target.closest?.('a') || (cl.contains('titulo') && document.documentElement.classList.contains('elige'))) return; /* Intro en un enlace lo abre, no empieza el combate */ const k = e.key.toLowerCase(); if ([' ', 'arrowdown', 'arrowup'].includes(k)) e.preventDefault(); if (e.repeat) return; tec[k] = true; audio.inicia(); if (GT[k]) pide(GT[k]);
   if (k === 'p' || k === 'escape') pausa(!cl.contains('pausa')); if (k === 'enter' || (k === ' ' && fase !== 'lucha')) { e.preventDefault(); if (k === 'enter') corta(); if (fase === 'titulo' || fase === 'fin') empieza(); else if (fase === 'entrada' || (fase === 'ko' && tf > 2.6 && k === 'enter')) tf = 99; } }); // el KO se salta pasado el remate y solo con Enter: Espacio es el bloqueo
-addEventListener('keyup', e => tec[e.key.toLowerCase()] = false); addEventListener('blur', () => { for (const k in tec) tec[k] = false; Object.assign(toque, { mover: 0, bloqueo: false, agachar: false }); });
-document.addEventListener('visibilitychange', () => { audio.duerme(document.hidden); if (document.hidden && fase === 'lucha') pausa(true); });
+addEventListener('keyup', e => tec[e.key.toLowerCase()] = false); const quieto = () => { for (const k in tec) tec[k] = false; Object.assign(toque, { mover: 0, bloqueo: false, agachar: false }); }; addEventListener('blur', quieto);
+const atiende = () => { const fuera = document.hidden || dePie(); audio.duerme(fuera); if (fuera) quieto(); if (fuera && fase === 'lucha') pausa(true); };
+document.addEventListener('visibilitychange', atiende); DE_PIE.addEventListener('change', atiende); addEventListener('hashchange', atiende);
 const pausa = p => { if (perdido) return; if (p && !cl.contains('jugando')) return; cl.toggle('pausa', p); if (p) pintaLig(); audio.mudo(p); if (!p) pulso = null; /* lo pulsado en pausa no cuenta */ }; $('pausa').onclick = () => pausa(false); $('parar').onclick = () => pausa(true);
 $('ayuda').innerHTML = $('teclas').innerHTML; const pintaSon = () => { $('sonido').textContent = 'Sonido: ' + (audio.callado ? 'no' : 'sí'); }; pintaSon(); $('sonido').onclick = e => { e.stopPropagation(); audio.calla(!audio.callado); pintaSon(); };
 $('ligero').onclick = e => { e.stopPropagation(); const v = post.calidad > 0; ligero.pon(v ? 'si' : 'no'); escala = creaEscala(); calidad(v ? 0 : MOVIL ? 1 : 2); };
 const alTacto = () => { if (!cl.contains('tactil')) { cl.add('tactil'); encuadre(); } }; if (matchMedia('(pointer:coarse)').matches) cl.add('tactil');
-addEventListener('pointerdown', e => { audio.inicia(); corta(); if (e.pointerType === 'touch' && fase !== 'titulo') alTacto(); if ((fase === 'entrada' && tf > .4) || (fase === 'ko' && tf > 2.6 && !e.target.closest?.('#tactil'))) tf = 99; }); // el KO, pasado el remate y no desde los botones de lucha
+addEventListener('pointerdown', e => { if (dePie()) return; audio.inicia(); corta(); if (e.pointerType === 'touch' && fase !== 'titulo') alTacto(); if ((fase === 'entrada' && tf > .4) || (fase === 'ko' && tf > 2.6 && !e.target.closest?.('#tactil'))) tf = 99; }); // el KO, pasado el remate y no desde los botones de lucha
 for (const b of document.querySelectorAll('#tactil button')) { const { m, h, g } = b.dataset, pon = v => { b.classList.toggle('on', v); if (m) toque.mover = v ? +m : toque.mover === +m ? 0 : toque.mover; if (h) toque[h] = v; }; b.addEventListener('pointerdown', e => { e.preventDefault(); pon(true); if (g || h === 'bloqueo') pide(g || 'desvio'); navigator.vibrate?.(8); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => pon(false)); }
 // el control por gestos (gestos.js) está quitado: en el móvil fallaba. Para volver a ponerlo, el commit que lo quita
 $('luchar').onclick = $('otra').onclick = e => { if (e.pointerType === 'touch') alTacto(); if (cl.contains('tactil')) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); /* aquí y no al tocar: esconder la ayuda mueve el botón bajo el dedo */ audio.inicia(); empieza(); };
@@ -218,7 +220,7 @@ function cuadro(dr) {
 }
 let brillo, destello, onda, foco, luz = 0;
 function bucle(ahora) {
-  if (perdido) return; requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas) return; cuadro(dr); if (fase === 'lucha' && !cl.contains('pausa')) msCuadro += (Math.min(real, .2) - msCuadro) * .02;
+  if (perdido) return; requestAnimationFrame(bucle); const real = (ahora - antes) / 1000, dr = Math.min(.05, real); antes = ahora; if (window.__pruebas || dePie()) return; cuadro(dr); if (fase === 'lucha' && !cl.contains('pausa')) msCuadro += (Math.min(real, .2) - msCuadro) * .02;
   if (ligero.auto && ['entrada', 'listos', 'lucha'].includes(fase) && !cl.contains('pausa') && !document.hidden) { const f = ritmo(real, 48); if (f) afloja(f); }
 }
 // ---- carga por pisos: lo común y el primer rival antes de jugar; cada rival siguiente baja durante la pelea y se construye con la victoria en pantalla ----
