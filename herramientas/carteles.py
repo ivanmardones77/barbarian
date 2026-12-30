@@ -42,18 +42,6 @@ def paso(W, H, suelo, salto, uruk):
     h, x, y = salto; figura(c, cuadro('barbaro', 'salto', 4), x, y, h, 1.3, (255, 150, 70, 255)); return brillo(c, W // 2, H, min(W, H) // 2, (255, 80, 10), .3)
 guarda(paso(1000, 1500, 1010, (690, 90, 400), (440, 600)), 'paso_alta'); guarda(paso(1400, 760, 560, (510, 500, 30), (430, 960)), 'paso_ancha')
 
-# Runas de guerra: el Coloso en la sala del trono y las cinco runas del tablero
-import base64, io, re
-def runas(W, H, hero, x, y, sitios):
-    c = ImageEnhance.Brightness(cubre(abre(R / 'fondo.webp'), W, H, .5, .5)).enhance(.85)
-    c = brillo(c, x + hero // 3, y + hero // 3, hero // 2, (90, 30, 150), .45)
-    figura(c, cuadro('barbaro', 'reto', 14), x, y, hero, 1.3, (255, 150, 70, 255))
-    t = Path('D:/WORK/CLAUDE/BARBARIAN-MATCH3/original_v21.html').read_text(encoding='utf8')
-    fichas = json.loads(re.search(r'const A=(\{.*?\});const \$', t).group(1))['icons']
-    for f, (fx, fy, lado), color in zip(fichas, sitios, [(255, 140, 30), (220, 60, 40), (255, 200, 40), (40, 160, 255), (170, 80, 255)]):
-        c = brillo(c, fx, fy, round(lado * .75), color, .8)
-        im = abre(io.BytesIO(base64.b64decode(f.split(',')[1]))).resize((lado, lado), Image.LANCZOS)
-        c.alpha_composite(im, (fx - lado // 2, fy - lado // 2))
-    return c
-guarda(runas(1000, 1500, 840, 90, 250, [(280, 420, 170), (300, 840, 180), (500, 1040, 200), (710, 830, 180), (720, 410, 170)]), 'runas_alta')
-guarda(runas(1400, 760, 640, 500, 40, [(330, 300, 150), (400, 520, 170), (1010, 180, 150), (1080, 410, 190), (950, 590, 160)]), 'runas_ancha')
+# Las runas: ilustraciones hechas en local con FLUX.2 klein (BARBARIAN-MATCH3/arte/genera_carta.py)
+M = Path('D:/WORK/CLAUDE/BARBARIAN-MATCH3/arte')
+guarda(cubre(abre(M / 'carta_alta.png'), 1000, 1500), 'runas_alta'); guarda(cubre(abre(M / 'carta_ancha.png'), 1400, 760), 'runas_ancha')
